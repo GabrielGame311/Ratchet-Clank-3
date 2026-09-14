@@ -6,6 +6,7 @@ using UnityEngine.Playables;
 using TMPro;
 using System.IO;
 using System;
+using UnityEngine.UI;
 
 public class LoadingScene : MonoBehaviour
 {
@@ -19,7 +20,7 @@ public class LoadingScene : MonoBehaviour
 
     public TMP_Text MapName_text;
     public Renderer render;
-    public Material[] Materials;
+    public Sprite[] planetSprites; // Dina Sprites i Inspectorn
     public int MapID;
     public GameObject Phinix;
     public int SaveSlot;
@@ -27,7 +28,7 @@ public class LoadingScene : MonoBehaviour
     private bool destinationLoaded;
 
     // Start is called before the first frame update
-   void Start()
+  void Start()
 {
     instance = this;
     LoadScene = GetComponent<LoadingScene>();
@@ -55,15 +56,18 @@ public class LoadingScene : MonoBehaviour
         MapID = LoadMapName.NextMapId;
     }
 
-    // Uppdatera UI och material
+    // Uppdatera UI
     if (MapName_text != null) MapName_text.text = LoadMap;
 
-    if (Materials != null && MapID >= 0 && MapID < Materials.Length && render != null)
+    // Hämtar texturen från Spriten och sätter den på Rendererns material
+    if (planetSprites != null && MapID >= 0 && MapID < planetSprites.Length && render != null)
     {
-        render.material = Materials[MapID];
+        if (planetSprites[MapID] != null)
+        {
+            render.material.mainTexture = planetSprites[MapID].texture;
+        }
     }
 }
-
    
 
 
@@ -105,8 +109,9 @@ public class LoadingScene : MonoBehaviour
             PendingLoadMap = "";
             LoadMapName.DirectMapNavigation = false;
             LoadMapName.LoadingExistingSave = false;
-
+            ShipMenuTrigger.LoadShipScene();
             SceneManager.LoadScene(LoadMap);
+            
         }
     }
 

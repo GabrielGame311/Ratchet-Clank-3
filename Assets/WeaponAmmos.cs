@@ -40,8 +40,9 @@ public class WeaponAmmos : MonoBehaviour
         {
             if (PlayerPrefs.HasKey($"Ammo_{weaponsUI.weaponID}"))
             {
-                ammo = PlayerPrefs.GetInt($"Ammo_{weaponsUI.weaponID}");
-                maxAmmo = PlayerPrefs.GetInt($"MaxAmmo_{weaponsUI.weaponID}", maxAmmo);
+                //ammo = PlayerPrefs.GetInt($"Ammo_{weaponsUI.weaponID}");
+                //maxAmmo = PlayerPrefs.GetInt($"MaxAmmo_{weaponsUI.weaponID}", maxAmmo);
+                ammo = maxAmmo;
             }
             else
             {

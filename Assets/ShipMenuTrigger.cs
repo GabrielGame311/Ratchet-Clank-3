@@ -13,7 +13,7 @@ public class ShipMenuTrigger : MonoBehaviour
     public PlayableDirector Flytime;
     public AudioSource Music;
     
-    private static bool wasSceneLoaded = false;
+    public static bool wasSceneLoaded = false;
     public static bool isDeathReload = false;
     public PlayableDirector LandingTimeline;
 
@@ -27,23 +27,24 @@ public class ShipMenuTrigger : MonoBehaviour
 
     void Start()
     {
-        if (player == null)
-        {
+        
             player = GameObject.FindGameObjectWithTag("Playerholder");
-        }
+        
 
         // Om scenen laddades efter en skeppsresa, starta landnings-sekvensen
         if (wasSceneLoaded && !isDeathReload)
         {
             wasSceneLoaded = false; // Återställ flaggan
+             player.SetActive(false);
             StartCoroutine(StartLandingNextFrame());
         }
     }
 
     public static void LoadShipScene()
     {
-        wasSceneLoaded = true;
+        wasSceneLoaded= true;
         isDeathReload = false;
+        
     }
 
     public static void ReloadSceneOnDeath()
@@ -66,13 +67,42 @@ public class ShipMenuTrigger : MonoBehaviour
         else
         {
             // Om ShipMenu inte finns i denna scen, spela upp timeline direkt
-            if (LandingTimeline != null)
-            {
-                if (player != null) player.SetActive(false);
+           
+                 player.SetActive(false);
                 LandingTimeline.enabled = true;
                 LandingTimeline.Play();
-            }
+                LandingTimeline.stopped += OnDirectorStopped;
+            
         }
+    }
+
+     private void OnDirectorStopped(PlayableDirector director)
+    {
+        if (director == LandingTimeline)
+        {
+            director.stopped -= OnDirectorStopped;
+            Debug.Log("Landing timeline completed, enabling player and cameras.");
+
+            if (player != null) player.SetActive(true);
+            
+        }
+        if (director == Flytime)
+        {
+            director.stopped -= OnDirectorStopped;
+            Debug.Log("Landing timeline completed, enabling player and cameras.");
+
+            if (player != null) player.SetActive(true);
+            
+        }
+        if (director == StartShip)
+        {
+            director.stopped -= OnDirectorStopped;
+            Debug.Log("Landing timeline completed, enabling player and cameras.");
+
+            if (player != null) player.SetActive(true);
+            
+        }
+        
     }
 
     public void LandingShip()
@@ -80,6 +110,7 @@ public class ShipMenuTrigger : MonoBehaviour
         if (ShipMenu.ShipMenu_ != null)
         {
             ShipMenu.ShipMenu_.BackButton();
+            if (player != null) player.SetActive(false);
         }
     }
 

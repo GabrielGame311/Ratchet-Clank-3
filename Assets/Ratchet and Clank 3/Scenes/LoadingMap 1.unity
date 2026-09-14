@@ -1314,7 +1314,6 @@ MonoBehaviour:
   lastCheckpointPos: {x: 0, y: 0, z: 0}
   lastCheckpointRot: {x: 0, y: 0, z: 0, w: 0}
   hasCheckpoint: 0
-  MainMenu: 1
 --- !u!33 &17528320220749005
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -2195,17 +2194,27 @@ MonoBehaviour:
   LoadMap: Metropolis
   MapName_text: {fileID: 1217888030}
   render: {fileID: 1689204125}
-  Materials:
-  - {fileID: 2100000, guid: 6bc6eae6586e40549b07f61be6157715, type: 2}
-  - {fileID: 2100000, guid: f14eab8ba2cfc1f418b7c20dd62a9ff7, type: 2}
-  - {fileID: 2100000, guid: f14eab8ba2cfc1f418b7c20dd62a9ff7, type: 2}
-  - {fileID: 2100000, guid: 6bc6eae6586e40549b07f61be6157715, type: 2}
-  - {fileID: 2100000, guid: 379ea9c530bfa3b4195c527fc62d5f81, type: 2}
-  - {fileID: 2100000, guid: 504db4df3d88740479eb7b934cf92b12, type: 2}
-  - {fileID: 2100000, guid: f14eab8ba2cfc1f418b7c20dd62a9ff7, type: 2}
-  - {fileID: 2100000, guid: f14eab8ba2cfc1f418b7c20dd62a9ff7, type: 2}
-  - {fileID: 2100000, guid: f14eab8ba2cfc1f418b7c20dd62a9ff7, type: 2}
-  - {fileID: 2100000, guid: 77ca35978d5cd754f98c97d3d93b0ef6, type: 2}
+  planetSprites:
+  - {fileID: 21300000, guid: c9f889de961b16e499a0f80bcf0eb2af, type: 3}
+  - {fileID: 21300000, guid: c3311e34ce711c04c88935974c46f809, type: 3}
+  - {fileID: 21300000, guid: 60cba5a308eb565449fd5bcfeac6b3be, type: 3}
+  - {fileID: 21300000, guid: aee697b2ebcda164a81a785d25462c18, type: 3}
+  - {fileID: 21300000, guid: 89cee89669dc8fc47abb8b7e20c8d02b, type: 3}
+  - {fileID: 21300000, guid: 56cf54ff66c3c2740b3a6a683628fbff, type: 3}
+  - {fileID: 21300000, guid: 01cd35046ea309c4b84173c14ca521d7, type: 3}
+  - {fileID: 21300000, guid: 848a8d8e62750bf4fa7dc21ffb44e996, type: 3}
+  - {fileID: 21300000, guid: 52626e639373c5b4c9c52e9d988e86df, type: 3}
+  - {fileID: 21300000, guid: 3d490be2b7abf754aabfd6b974f4adef, type: 3}
+  - {fileID: 21300000, guid: 5eeb5a064347340419fcd7c75ecc9d87, type: 3}
+  - {fileID: 21300000, guid: 5eeb5a064347340419fcd7c75ecc9d87, type: 3}
+  - {fileID: 21300000, guid: 6875777720e9f4d4380b1ba6f5fffc25, type: 3}
+  - {fileID: 21300000, guid: 3d14e5e6aaab1db47919b8085c77a1bb, type: 3}
+  - {fileID: 21300000, guid: 94e4559ab42eef64fb7a7afb735e7f0e, type: 3}
+  - {fileID: 21300000, guid: 589a9a36f3d013b46a5dd6f066e65481, type: 3}
+  - {fileID: 21300000, guid: a4906774bc78e014cacf73b75a67476d, type: 3}
+  - {fileID: 21300000, guid: f9a478e1e9028ee4098c218c2c21f3e3, type: 3}
+  - {fileID: 21300000, guid: f66d1fd1fdbfc2340815946b4888c185, type: 3}
+  - {fileID: 21300000, guid: a9244627c6be7ea439d9ec1acc66a4e6, type: 3}
   MapID: 0
   Phinix: {fileID: 746561442}
   SaveSlot: 0
@@ -2239,7 +2248,6 @@ MonoBehaviour:
   lastCheckpointPos: {x: 0, y: 0, z: 0}
   lastCheckpointRot: {x: 0, y: 0, z: 0, w: 0}
   hasCheckpoint: 0
-  MainMenu: 1
 --- !u!23 &2913085234189624819
 MeshRenderer:
   m_ObjectHideFlags: 0

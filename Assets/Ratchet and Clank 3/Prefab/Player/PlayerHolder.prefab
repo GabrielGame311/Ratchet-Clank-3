@@ -23611,7 +23611,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5543905689527651196}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.003631621, y: 0.84648633, z: -0.0057744514, w: 0.53236675}
+  m_LocalRotation: {x: -0.0005113057, y: 0.849748, z: 0.0008241318, w: 0.5271883}
   m_LocalPosition: {x: -0.000011818539, y: 2.0447622e-13, z: 0.0000029733499}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -23995,6 +23995,9 @@ MonoBehaviour:
   CurrentSaveSlot: 0
   IsSave: 0
   IsPlayer: 1
+  lastCheckpointPos: {x: 0, y: 0, z: 0}
+  lastCheckpointRot: {x: 0, y: 0, z: 0, w: 0}
+  hasCheckpoint: 0
 --- !u!1 &5543905690368155322
 GameObject:
   m_ObjectHideFlags: 0
@@ -24148,7 +24151,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5543905690698983588}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.003631621, y: 0.84648633, z: -0.0057744514, w: 0.53236675}
+  m_LocalRotation: {x: -0.0005113057, y: 0.849748, z: 0.0008241318, w: 0.5271883}
   m_LocalPosition: {x: -0.000011818539, y: 2.0447622e-13, z: 0.0000029733499}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -24367,7 +24370,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5543905690906127841}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.003631621, y: 0.84648633, z: -0.0057744514, w: 0.53236675}
+  m_LocalRotation: {x: -0.0005113057, y: 0.849748, z: 0.0008241318, w: 0.5271883}
   m_LocalPosition: {x: -0.000011818539, y: 2.0447622e-13, z: 0.0000029733499}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -27916,8 +27919,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6826329527935379794}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.00047402465, y: 0.9975595, z: -0.0068050073, w: -0.06948821}
-  m_LocalPosition: {x: 0.32914546, y: 5.1645036, z: 2.3511112}
+  m_LocalRotation: {x: 0.00007331613, y: 0.99713826, z: 0.0009670945, w: -0.07559381}
+  m_LocalPosition: {x: 5.0522075, y: 9.57504, z: 33.12975}
   m_LocalScale: {x: 0.65509707, y: 0.6550972, z: 0.6550972}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -41146,6 +41149,10 @@ PrefabInstance:
     - target: {fileID: 2403667508407939035, guid: 62c6bcae776c5914e8818f9d4b78aafe, type: 3}
       propertyPath: weaponName
       value: soutgun
+      objectReference: {fileID: 0}
+    - target: {fileID: 2403667508407939035, guid: 62c6bcae776c5914e8818f9d4b78aafe, type: 3}
+      propertyPath: maxAmmoPerLevel
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 2403667508407939035, guid: 62c6bcae776c5914e8818f9d4b78aafe, type: 3}
       propertyPath: UpgradeInfoLevel.Array.size
