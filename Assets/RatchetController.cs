@@ -58,6 +58,10 @@ public class RatchetController : MonoBehaviour
     [Tooltip("Så länge efter ett vägghopp går det inte att styra")]
     public float wallJumpLockTime = 0.3f;
 
+    [Header("Lina (Zipline.cs)")]
+    [Tooltip("Höjd från fötterna till linan. Justeras mot skiftnyckeln under åkturen")]
+    public float ziplineHangHeight = 1.5f;
+
     [Header("Helikopter (håll hopp i luften)")]
     public float glideDescentSpeed = 1.5f;
     public float glideSmoothness = 8f;
@@ -108,6 +112,7 @@ public class RatchetController : MonoBehaviour
     static readonly int BootsState = Animator.StringToHash("SpeedBots");
     static readonly int WallHoldState = Animator.StringToHash("WallHold");
     static readonly int WallJumpState = Animator.StringToHash("WallJump");
+    static readonly int ZiplineState = Animator.StringToHash("Zipline");
 
     Vector3 moveInput;       // Styrriktning i världen, längd 0-1
     float climbInput;
@@ -134,12 +139,21 @@ public class RatchetController : MonoBehaviour
     Vector3 wallNormal;        // Vägrätt ut från väggen
     bool touchedWall;          // Nuddade en vägg under senaste Move()
     bool onWall;               // Hänger kvar på väggen
-    bool isWallJump;           // På väg bort från väggen
+    bool keepsMomentum;        // Flyger fritt efter ett vägghopp eller en åktur på en lina
     bool wallHoldUsed;
     float wallHoldTimer;
     float wallTouchTimer;
     float wallTurn;            // Grader kvar att vända efter avstampet
     float earlyWallJumpTimer;
+
+    const float ZiplineStartSpeed = 5f;
+    const float ZiplineLandingDelay = 0.4f; // Så länge får han stå kvar nära marken vid starten
+    Zipline zipline;
+    Zipline leftZipline;       // Linan han hoppade av. Den går inte att ta igen förrän han landat
+    float zipDistance, zipSpeed, zipTime, hangHeight;
+    Vector3 zipOffset;         // Mjuk övergång från hoppet till linan
+    Renderer wrenchModel;
+    public bool IsOnZipline => zipline != null;
 
     // Styrs av Wrench.cs medan ett slag pågår
     bool attackLocked;
@@ -165,6 +179,7 @@ public class RatchetController : MonoBehaviour
         planarVelocity = Vector3.zero;
         EndAttack();
         LeaveWall();
+        zipline = null;
     }
 
     void Start()
@@ -185,7 +200,7 @@ public class RatchetController : MonoBehaviour
 
     // --- SLAG (Wrench.cs) ---
 
-    public bool CanAttack => enabled && CanMove && MyController.enabled && !isClimbing && !isSwimming && gravity && Gravity > 0f;
+    public bool CanAttack => enabled && CanMove && MyController.enabled && !IsOnZipline && !isClimbing && !isSwimming && gravity && Gravity > 0f;
 
     /// <summary>Låser styrningen och kliver framåt, som när Ratchet slår på marken.</summary>
     public void BeginGroundAttack(Vector3 direction, float speed, float duration)
@@ -249,6 +264,7 @@ public class RatchetController : MonoBehaviour
             jumpBufferTimer = 0f;
             externalJumpRequest = false;
             LeaveWall();
+            zipline = null;
             return;
         }
 
@@ -256,7 +272,12 @@ public class RatchetController : MonoBehaviour
 
         if (isClimbing)
         {
+            zipline = null;
             HandleClimbingMovement();
+        }
+        else if (IsOnZipline)
+        {
+            RideZipline(Time.deltaTime);
         }
         else
         {
@@ -268,6 +289,7 @@ public class RatchetController : MonoBehaviour
             HandleJump();
             HandleHelicopter();
             Move();
+            TryGrabZipline();
         }
 
         UpdateBootsEffects();
@@ -390,6 +412,7 @@ public class RatchetController : MonoBehaviour
         IsJump = true;
         isLongJump = false;
         LeaveWall();
+        zipline = null;
         ISHelikopter = false;
         coyoteTimer = 0f;
         jumpBufferTimer = 0f;
@@ -405,7 +428,7 @@ public class RatchetController : MonoBehaviour
         Launch(JumpSpeed * wallJumpHeightMultiple, false);
 
         planarVelocity = away * wallJumpSpeed;
-        isWallJump = true;
+        keepsMomentum = true;
 
         // Han tittar över höger axel i animationen, så han vänder sig åt det hållet
         wallTurn = Vector3.SignedAngle(transform.forward, away, Vector3.up);
@@ -421,7 +444,7 @@ public class RatchetController : MonoBehaviour
     void LeaveWall()
     {
         onWall = false;
-        isWallJump = false;
+        keepsMomentum = false;
         wallHoldUsed = false;
         wallTouchTimer = 0f;
         earlyWallJumpTimer = 0f;
@@ -454,11 +477,11 @@ public class RatchetController : MonoBehaviour
                 if (!grounded) PlayState(FallState, 0.15f);
             }
         }
-        else if (touchedWall && !grounded && !wallHoldUsed && (_directionY <= WallGrabSpeed || isWallJump))
+        else if (touchedWall && !grounded && !wallHoldUsed && (_directionY <= WallGrabSpeed || keepsMomentum))
         {
             onWall = true;
             wallHoldUsed = true;
-            isWallJump = false;
+            keepsMomentum = false;
             isLongJump = false;
             Boots = false;
             canCutJump = false;
@@ -466,6 +489,97 @@ public class RatchetController : MonoBehaviour
             fallAnimPlayed = true;
             PlayState(anime.HasState(0, WallHoldState) ? WallHoldState : FallState, 0.06f);
         }
+    }
+
+    // --- LINA ---
+
+    void TryGrabZipline()
+    {
+        if (grounded) leftZipline = null;
+        if (grounded || attackLocked || onWall || isSwimming || !gravity || Gravity <= 0f) return;
+        if (!Zipline.TryFind(transform.position + Vector3.up * ziplineHangHeight, out Zipline line, out float distance) || line == leftZipline) return;
+
+        LeaveWall();
+        zipline = line;
+        zipDistance = distance;
+        zipSpeed = Mathf.Clamp(Vector3.Dot(planarVelocity, line.DirectionAt(distance)), Mathf.Min(ZiplineStartSpeed, line.Speed), line.Speed);
+        zipTime = 0f;
+        hangHeight = ziplineHangHeight;
+        zipOffset = transform.position - (line.PointAt(distance) - Vector3.up * hangHeight);
+
+        planarVelocity = Vector3.zero;
+        _directionY = 0f;
+        jumpBufferTimer = 0f;
+        Boots = false;
+        IsJump = false;
+        isLongJump = false;
+        canCutJump = false;
+        ISHelikopter = false;
+        if (HelikopterController.Instance != null) HelikopterController.Instance.StartHelikopter(false);
+
+        // Han hänger i skiftnyckeln
+        WeaponSwitcher weapons = FindFirstObjectByType<WeaponSwitcher>();
+        if (weapons != null)
+        {
+            weapons.WrenchEnable();
+            if (weapons.Wrench_ != null) wrenchModel = weapons.Wrench_.GetComponentInChildren<Renderer>();
+        }
+
+        fallAnimPlayed = true;
+        PlayState(anime.HasState(0, ZiplineState) ? ZiplineState : FallState, 0.12f);
+    }
+
+    void RideZipline(float dt)
+    {
+        externalJumpRequest = false;
+        zipTime += dt;
+        zipSpeed = Mathf.MoveTowards(zipSpeed, zipline.Speed, zipline.Acceleration * dt);
+        zipDistance += zipSpeed * dt;
+
+        // Nyckelns överkant ska ligga på linan, hur han än gungar
+        if (wrenchModel != null)
+        {
+            float reach = Mathf.Clamp(wrenchModel.bounds.max.y - transform.position.y - 0.1f, ziplineHangHeight - 0.3f, ziplineHangHeight + 0.6f);
+            hangHeight = Mathf.Lerp(hangHeight, reach, 1f - Mathf.Exp(-6f * dt));
+        }
+
+        Vector3 direction = zipline.DirectionAt(zipDistance);
+        Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+        zipOffset = zipOffset * Mathf.Exp(-10f * dt);
+        transform.position = zipline.PointAt(zipDistance) - Vector3.up * hangHeight + zipOffset;
+        if (flat.sqrMagnitude > 0.0001f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), 1f - Mathf.Exp(-turnSpeed * dt));
+
+        if (jumpPressed) LeaveZipline(JumpSpeed, true);
+        else if (zipDistance >= zipline.Length) LeaveZipline(JumpSpeed * 0.6f, false);
+        else if (zipTime > ZiplineLandingDelay && IsGroundBelow()) LeaveZipline(0f, false);
+    }
+
+    void LeaveZipline(float hop, bool cuttable)
+    {
+        Vector3 direction = zipline.DirectionAt(zipDistance);
+        Vector3 forward = new Vector3(direction.x, 0f, direction.z);
+        forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
+
+        // CharacterController måste få veta att han flyttats längs linan
+        Physics.SyncTransforms();
+
+        leftZipline = zipline;
+        Launch(hop, cuttable);
+        transform.rotation = Quaternion.LookRotation(forward);
+        planarVelocity = forward * Mathf.Max(zipSpeed, Speed);
+        keepsMomentum = true;
+        wallTurn = 0f;
+        doublejump = true;
+        airTime = MinLandingAirTime;
+        if (hop > 0f) PlayState(JumpState, 0.08f, JumpAnimStart);
+    }
+
+    bool IsGroundBelow()
+    {
+        int mask = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Enemie");
+        return Physics.Raycast(transform.position + Vector3.up * 0.8f, Vector3.down, out RaycastHit hit, 0.95f, mask, QueryTriggerInteraction.Ignore)
+            && hit.normal.y > 0.5f;
     }
 
     void HandleHelicopter()
@@ -484,8 +598,8 @@ public class RatchetController : MonoBehaviour
     {
         float dt = Time.deltaTime;
 
-        // Efter ett vägghopp flyger han rakt mot nästa vägg tills man styrt om
-        bool wallFlight = isWallJump && (airTime < wallJumpLockTime || moveInput == Vector3.zero);
+        // Efter ett vägghopp eller en lina flyger han rakt fram tills man styrt om
+        bool freeFlight = keepsMomentum && (airTime < wallJumpLockTime || moveInput == Vector3.zero);
 
         if (onWall)
         {
@@ -493,7 +607,7 @@ public class RatchetController : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-wallNormal),
                 1f - Mathf.Exp(-WallFaceSpeed * dt));
         }
-        else if (wallFlight)
+        else if (freeFlight)
         {
             wallTurn = Mathf.MoveTowards(wallTurn, 0f, 180f / WallTurnTime * dt);
             transform.rotation = Quaternion.LookRotation(planarVelocity) * Quaternion.Euler(0f, -wallTurn, 0f);
@@ -514,9 +628,9 @@ public class RatchetController : MonoBehaviour
         {
             planarVelocity = -wallNormal; // Trycker lätt mot väggen för att behålla kontakten
         }
-        else if (wallFlight)
+        else if (freeFlight)
         {
-            // Farten från JumpFromWall() behålls
+            // Farten från avstampet behålls
         }
         else if (Boots)
         {
@@ -645,7 +759,7 @@ public class RatchetController : MonoBehaviour
     void UpdateAnimator()
     {
         doubleJumpAnimTimer -= Time.deltaTime;
-        bool falling = !grounded && !isClimbing && _directionY < 0f;
+        bool falling = !grounded && !isClimbing && !IsOnZipline && _directionY < 0f;
 
         // I vatten (gravity = false) styr Run simanimationen även utan markkontakt
         anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && !attackLocked && (grounded || !gravity));
@@ -677,7 +791,7 @@ public class RatchetController : MonoBehaviour
         AnimatorStateInfo info = anime.IsInTransition(0) ? anime.GetNextAnimatorStateInfo(0) : anime.GetCurrentAnimatorStateInfo(0);
         int state = info.shortNameHash;
         return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState
-            || state == WallHoldState || state == WallJumpState;
+            || state == WallHoldState || state == WallJumpState || state == ZiplineState;
     }
 
     void PlayState(int state, float fade, float startTime = 0f)

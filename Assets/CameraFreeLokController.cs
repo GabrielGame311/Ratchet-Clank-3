@@ -58,7 +58,7 @@ public class CameraFreeLokController : MonoBehaviour
         float playerY = player.position.y;
 
         // Hopp och fall: höjden ändras bara när spelaren lämnar zonen heldY till heldY + jumpDeadZone
-        bool airborne = !playerController.IsGrounded && !playerController.isClimbing && playerController.gravity;
+        bool airborne = !playerController.IsGrounded && !playerController.isClimbing && !playerController.IsOnZipline && playerController.gravity;
         heldY = airborne ? Mathf.Clamp(heldY, playerY - jumpDeadZone, playerY) : playerY;
 
         if (Mathf.Abs(heldY - currentY) > snapDistance)
