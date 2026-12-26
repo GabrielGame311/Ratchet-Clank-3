@@ -89,6 +89,7 @@ public class RatchetController : MonoBehaviour
 
     Vector3 planarVelocity;
     bool grounded;
+    public bool IsGrounded => grounded; // CameraFreeLokController.cs
     bool canCutJump;
     bool isLongJump;
     float coyoteTimer;
