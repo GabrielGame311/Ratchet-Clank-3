@@ -19,6 +19,30 @@ public class Player : MonoBehaviour
     public string SceneLoad;
     float st = 0;
     public bool Dielava = false;
+
+    [Header("Träffreaktion")]
+    [Tooltip("Så länge Ratchet är odödlig efter en träff (sekunder)")]
+    public float hurtInvulnerability = 0.8f;
+    public Color hurtColor = new Color(1f, 0.25f, 0.2f);
+    public AudioClip[] hurtSounds;
+    [Tooltip("Skada från och med det här värdet dödar alltid (lava, fisk, stup)")]
+    public int unblockableDamage = 100;
+
+    public bool IsDead { get; private set; }
+
+    const float FlinchTime = 0.3f;
+    const float FlinchAngle = 28f;
+    const float BlinkInterval = 0.08f;
+    const string SpinePath = "Armature/Skel0/Skel1/Skel2/Skel3";
+
+    float hurtTimer;
+    float flinchTimer;
+    Transform spine;
+    AudioSource audioSource;
+    Renderer[] bodyRenderers;
+    MaterialPropertyBlock hurtBlock;
+    bool tinted;
+
     private void Start()
     {
 
@@ -31,6 +55,14 @@ public class Player : MonoBehaviour
 
 
         maxHealth = currentHealth;
+
+        audioSource = GetComponent<AudioSource>();
+        hurtBlock = new MaterialPropertyBlock();
+        if (anime != null)
+        {
+            spine = anime.transform.Find(SpinePath);
+            bodyRenderers = anime.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        }
         
 
 
@@ -79,6 +111,7 @@ public class Player : MonoBehaviour
 
     private void Update()
     {
+        UpdateHurtBlink();
 
        HealthBar.HealthBar_.SetMaxHealth(maxHealth);
         HealthBar.HealthBar_.SetHealth(currentHealth);
@@ -95,7 +128,7 @@ public class Player : MonoBehaviour
 
 
 
-        if (transform.position.y < -1)
+        if (transform.position.y < -1 && !IsDead)
         {
             Fall();
         }
@@ -109,6 +142,32 @@ public class Player : MonoBehaviour
         }
 
 
+    }
+
+    private void LateUpdate()
+    {
+        // Ryck i överkroppen ovanpå den animation som spelas, så att Ratchet kan fortsätta springa
+        if (flinchTimer <= 0f || Time.deltaTime <= 0f) return;
+        flinchTimer -= Time.deltaTime;
+        if (spine == null || IsDead) return;
+
+        float t = 1f - Mathf.Clamp01(flinchTimer / FlinchTime);
+        float angle = FlinchAngle * Mathf.Sin(Mathf.Sqrt(t) * Mathf.PI); // Snabbt bakåt, mjukt tillbaka
+        spine.rotation = Quaternion.AngleAxis(-angle, transform.right) * spine.rotation;
+    }
+
+    void UpdateHurtBlink()
+    {
+        if (hurtTimer > 0f) hurtTimer -= Time.deltaTime;
+
+        bool tint = hurtTimer > 0f && Mathf.FloorToInt((hurtInvulnerability - hurtTimer) / BlinkInterval) % 2 == 0;
+        if (tint == tinted || bodyRenderers == null) return;
+        tinted = tint;
+
+        hurtBlock.SetColor("_BaseColor", hurtColor);
+        hurtBlock.SetColor("_Color", hurtColor);
+        foreach (Renderer body in bodyRenderers)
+            if (body != null) body.SetPropertyBlock(tint ? hurtBlock : null);
     }
 
     float GetHealthWarningThreshold(float maxHealth)
@@ -130,9 +189,16 @@ public class Player : MonoBehaviour
 
     public void TakeDamage(int damage)
     {
-        int reducedDamage = damage;
+        if (IsDead) return;
 
-        switch (GameObject.FindObjectOfType<AllGameData>().Armor)
+        // Kort odödlighet, annars tar fiender som träffar varje bildruta all hälsa på en gång
+        bool deadly = Dielava || damage >= unblockableDamage;
+        if (hurtTimer > 0f && !deadly) return;
+
+        int reducedDamage = damage;
+        AllGameData gameData = GameObject.FindObjectOfType<AllGameData>();
+
+        switch (gameData != null ? gameData.Armor : 0)
         {
             case 1:
                 reducedDamage -= 2;
@@ -155,6 +221,14 @@ public class Player : MonoBehaviour
         reducedDamage = Mathf.Max(reducedDamage, 1);
 
         currentHealth -= reducedDamage;
+
+        if (currentHealth > 0)
+        {
+            hurtTimer = hurtInvulnerability;
+            flinchTimer = FlinchTime;
+            if (audioSource != null && hurtSounds != null && hurtSounds.Length > 0)
+                audioSource.PlayOneShot(hurtSounds[Random.Range(0, hurtSounds.Length)]);
+        }
 
         deadanime();
     }
@@ -189,18 +263,27 @@ public class Player : MonoBehaviour
             else
             {
                 controller.enabled = false;
-                anime.SetTrigger("Dead");
+                PlayDeath();
             }
-            StartCoroutine(dead());
+            Deads();
         }
 
 
         
     }
 
+    void PlayDeath()
+    {
+        // Direkt till dödsanimationen, triggern fungerar bara från vissa lägen
+        int state = Animator.StringToHash("Dead");
+        if (anime.HasState(0, state)) anime.CrossFadeInFixedTime(state, 0.1f, 0, 0f);
+        else anime.SetTrigger("Dead");
+    }
+
     public void Deads()
     {
-
+        if (IsDead) return;
+        IsDead = true;
         StartCoroutine(dead());
        
     }

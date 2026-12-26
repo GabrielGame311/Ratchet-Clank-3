@@ -112,6 +112,15 @@ public class RatchetController : MonoBehaviour
     bool fallAnimPlayed;
     float orginalStepOffset;
 
+    // Styrs av Wrench.cs medan ett slag pågår
+    bool attackLocked;
+    Vector3 lungeVelocity;
+    float lungeTimer;
+    float slamSpeed;
+    public bool AttackLocked => attackLocked;
+    public bool HasMoveInput => moveInput != Vector3.zero;
+    public Vector3 MoveInput => moveInput;
+
     private void Awake()
     {
         controls = new PlayerControlls();
@@ -125,6 +134,7 @@ public class RatchetController : MonoBehaviour
     {
         controls.PlaystationControlls.Disable();
         planarVelocity = Vector3.zero;
+        EndAttack();
     }
 
     void Start()
@@ -142,6 +152,56 @@ public class RatchetController : MonoBehaviour
 
     /// <summary>Hoppknappen på mobil (IOSController.cs). Samma regler som vanligt hopp.</summary>
     public void RatchetJump() { externalJumpRequest = true; }
+
+    // --- SLAG (Wrench.cs) ---
+
+    public bool CanAttack => enabled && CanMove && MyController.enabled && !isClimbing && !isSwimming && gravity && Gravity > 0f;
+
+    /// <summary>Låser styrningen och kliver framåt, som när Ratchet slår på marken.</summary>
+    public void BeginGroundAttack(Vector3 direction, float speed, float duration)
+    {
+        attackLocked = true;
+        Boots = false;
+        slamSpeed = 0f;
+        jumpBufferTimer = 0f;
+        transform.rotation = Quaternion.LookRotation(direction);
+        planarVelocity = Vector3.zero;
+        lungeVelocity = direction * speed;
+        lungeTimer = duration;
+    }
+
+    /// <summary>Luftslag: ett litet lyft innan nyckeln slås ner i marken.</summary>
+    public void BeginAirAttack(float hop)
+    {
+        attackLocked = true;
+        Boots = false;
+        slamSpeed = 0f;
+        lungeTimer = 0f;
+        canCutJump = false;
+        isLongJump = false;
+        doublejump = false;
+        fallAnimPlayed = true;
+        _directionY = Mathf.Max(_directionY, hop);
+        ISHelikopter = false;
+        if (HelikopterController.Instance != null) HelikopterController.Instance.StartHelikopter(false);
+    }
+
+    /// <summary>Rusar rakt ner med given fart tills marken nås eller EndAttack() anropas.</summary>
+    public void Slam(float speed) { slamSpeed = speed; }
+
+    public void EndAttack()
+    {
+        attackLocked = false;
+        lungeTimer = 0f;
+        slamSpeed = 0f;
+    }
+
+    /// <summary>Avbryter slaganimationen när spelaren springer vidare.</summary>
+    public void PlayLocomotion()
+    {
+        if (!grounded) { fallAnimPlayed = true; PlayState(FallState, 0.15f); }
+        else if (moveInput != Vector3.zero) PlayState(RunState, 0.12f);
+    }
 
     // Kopplas från PlayerInput i inspektorn, rörelsen läses i ReadInput()
     public void moves(InputAction.CallbackContext cn) { }
@@ -232,6 +292,9 @@ public class RatchetController : MonoBehaviour
         bool cuttable = !externalJumpRequest;
         externalJumpRequest = false;
 
+        // Hopptrycket sparas i bufferten och används när slaget släpper
+        if (attackLocked) return;
+
         // Gravity = 0 betyder att FreeFallTrigger styr spelaren
         if (Gravity <= 0f || jumpBufferTimer <= 0f) return;
 
@@ -293,7 +356,7 @@ public class RatchetController : MonoBehaviour
     void HandleHelicopter()
     {
         bool fallingFastEnough = _directionY < (ISHelikopter ? 0f : -GlideStartSpeed);
-        ISHelikopter = !grounded && jumpHeld && fallingFastEnough && Gravity > 0f;
+        ISHelikopter = !attackLocked && !grounded && jumpHeld && fallingFastEnough && Gravity > 0f;
         if (ISHelikopter) isLongJump = false;
 
         if (HelikopterController.Instance != null)
@@ -306,13 +369,19 @@ public class RatchetController : MonoBehaviour
     {
         float dt = Time.deltaTime;
 
-        if (moveInput != Vector3.zero)
+        if (moveInput != Vector3.zero && !attackLocked)
         {
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(moveInput),
                 1f - Mathf.Exp(-turnSpeed * dt));
         }
 
-        if (Boots)
+        if (attackLocked)
+        {
+            if (lungeTimer > 0f) planarVelocity = lungeVelocity;
+            else planarVelocity = Vector3.MoveTowards(planarVelocity, Vector3.zero, (grounded ? groundAcceleration : airAcceleration * 0.25f) * dt);
+            lungeTimer -= dt;
+        }
+        else if (Boots)
         {
             planarVelocity = transform.forward * (bootsspeed + Speed * moveInput.magnitude);
         }
@@ -328,6 +397,10 @@ public class RatchetController : MonoBehaviour
         {
             // Trycker ner mot marken så att Ratchet inte studsar i nedförsbackar
             startY = _directionY = -(GroundStickSpeed + planarVelocity.magnitude);
+        }
+        else if (slamSpeed > 0f)
+        {
+            startY = _directionY = -slamSpeed;
         }
         else if (ISHelikopter)
         {
@@ -403,7 +476,7 @@ public class RatchetController : MonoBehaviour
 
     void HandleBoots()
     {
-        if (Input.GetKeyDown(KeyCode.LeftShift))
+        if (Input.GetKeyDown(KeyCode.LeftShift) && !attackLocked)
         {
             Boots = true;
             lastClickTime = bootsDuration;
@@ -430,14 +503,14 @@ public class RatchetController : MonoBehaviour
         bool falling = !grounded && !isClimbing && _directionY < 0f;
 
         // I vatten (gravity = false) styr Run simanimationen även utan markkontakt
-        anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && (grounded || !gravity));
+        anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && !attackLocked && (grounded || !gravity));
         anime.SetBool("IsGrounded", grounded);
         anime.SetBool("IsJumping", IsJump && !grounded && _directionY > -1f);
         anime.SetBool("ItsFalling", falling && (!IsJump || airTime > JumpAnimAirTime));
         anime.SetBool("IsDoubleJump", doubleJumpAnimTimer > 0f && !grounded && !ISHelikopter);
 
         // Gick över en kant utan att hoppa
-        if (falling && !fallAnimPlayed && !ISHelikopter && gravity && Gravity > 0f && airTime > FallAnimDelay)
+        if (falling && !fallAnimPlayed && !attackLocked && !ISHelikopter && gravity && Gravity > 0f && airTime > FallAnimDelay)
         {
             fallAnimPlayed = true;
             PlayState(FallState, 0.15f);

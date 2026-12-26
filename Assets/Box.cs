@@ -13,6 +13,7 @@ public class Box : MonoBehaviour
     public Transform Bolt;
 
     public GameObject spawn;
+    public AudioClip breakSound;
     // Start is called before the first frame update
     void Start()
     {
@@ -29,6 +30,9 @@ public class Box : MonoBehaviour
 
     private void OnDestroy()
     {
+        // Körs även när scenen stängs, då ska inget nytt skapas
+        if (!gameObject.scene.isLoaded) return;
+        if (breakSound != null) AudioSource.PlayClipAtPoint(breakSound, transform.position);
         Instantiate(Bolt, spawn.transform.position, transform.rotation);
        Transform gb = Instantiate(Cracked, transform.position, transform.rotation);
 

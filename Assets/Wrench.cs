@@ -1,235 +1,554 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Ratchets skiftnyckel: kombo med tre slag p√• marken, hyperslag i luften och kast som kommer tillbaka.
+/// Tr√§ffar m√§ts runt spelaren i st√§llet f√∂r med nyckelns kolliderare, som l√§tt missar i snabba svingar.
+/// </summary>
 public class Wrench : MonoBehaviour
 {
     [Header("References")]
     public Transform player;
     public Transform handPosition;
-    public Transform Object; // Sj‰lva rˆrtÂngs-modellen
+    public Transform Object; // Sj√§lva modellen som snurrar vid kast. Tom = hela nyckeln
     public RatchetController controller;
     public Animator anime; // Ratchet Animator
     public Animator animeWrench; // Wrench Animator
     public AudioSource wrnechsound;
+    public AudioSource hitSound;
     public ParticleSystem particleSplash;
     public LayerMask enemyLayer;
 
     [Header("Melee Settings")]
-    public float moveSpeed = 10f;
-    public float attackMoveDistance = 2f;
-    public float autoAimRadius = 5f;
+    public float moveSpeed = 5f;
+    [Tooltip("Hur l√•ngt Ratchet kliver fram per slag")]
+    public float attackMoveDistance = 1f;
+    [Tooltip("V√§nder sig mot fiender och l√•dor inom den h√§r radien")]
+    public float autoAimRadius = 2.5f;
     public float autoAimAngle = 60f;
-    public float lungeDistance = 1.5f;
+    public float lungeDistance = 1f;
     public int damage = 1;
+    [Tooltip("R√§ckvidd fram√•t f√∂r slag 1 och 2")]
+    public float hitReach = 1.6f;
+    [Tooltip("Radie runt Ratchet f√∂r slag 3 (snurren) och hyperslaget")]
+    public float spinRadius = 1.6f;
+    public float thirdHitMultiplier = 1.5f;
+    public float hyperStrikeMultiplier = 2f;
+
+    [Header("Hyper Strike (slag i luften)")]
+    public float hyperHop = 5.5f;
+    public float hyperFallSpeed = 14f;
 
     [Header("Throw Settings")]
+    public KeyCode crouchKey = KeyCode.C; // Crouch + slag = kast
     public float throwSpeed = 20f;
     public float returnDelay = 0.3f;
     public float throwDuration = 0.6f;
 
-    // Privata kontrollvariabler
-    public bool Isplaying { get; private set; } // Anv‰nds fˆr Trigger-logik
-    private bool isMoving = false;
-    private bool isThrowing = false;
-    private Transform weaponParent;
-    private Vector3 targetPosition;
+    /// <summary>true medan ett slag eller kast p√•g√•r.</summary>
+    public bool Isplaying => move != Move.None;
 
-    private void Start()
+    enum Move { None, Swing, Hyper, Throw }
+
+    // Tider i sekunder i respektive animationsklipp
+    struct Swing
     {
-        // Spara fˆr‰ldern (WeaponSwitcher) sÂ vi kan s‰tta tillbaka den efter kast
-        weaponParent = transform.parent;
+        public string State;
+        public float HitStart, HitEnd, NextAt, UnlockAt, End, LungeAt;
+        public bool Spin;
+    }
+
+    static readonly Swing[] Combo =
+    {
+        new Swing { State = "StartWrench",   HitStart = 0.03f, HitEnd = 0.20f, NextAt = 0.26f, UnlockAt = 0.36f, End = 0.50f },
+        new Swing { State = "WrenchSwing2",  HitStart = 0.05f, HitEnd = 0.20f, NextAt = 0.28f, UnlockAt = 0.38f, End = 0.55f },
+        new Swing { State = "Second Wrench", HitStart = 0.18f, HitEnd = 0.45f, NextAt = 0.75f, UnlockAt = 0.62f, End = 0.95f, LungeAt = 0.12f, Spin = true },
+    };
+
+    const string HyperState = "HyperStrike";
+    const string ThrowState = "ThrowWrench";
+    const string HyperSpeedParameter = "WrenchSpeed";
+    const float HyperWindup = 0.36f;      // Nyckeln √§r h√∂jd, h√§r fryses klippet tills Ratchet landar
+    const float HyperImpactStart = 0.44f; // Nyckeln sl√•r i marken
+    const float HyperImpactHit = 0.12f;
+    const float HyperUnlock = 0.25f;
+    const float HyperEnd = 0.35f;
+    const float HyperMaxFall = 2f;
+    const float ThrowReleaseAt = 0.17f;   // Reserv om animationsh√§ndelsen (Throw.cs) saknas
+    const float ThrowCatchStart = 1.75f;
+    const float ThrowCatchUnlock = 0.3f;
+    const float ThrowHitRadius = 0.6f;
+    const float ThrowMaxReturn = 3f;
+    const float InputBuffer = 0.3f;
+    const float ComboGrace = 0.15f;       // S√• l√§nge efter ett slag forts√§tter kombon
+
+    static readonly Collider[] Overlaps = new Collider[64];
+
+    Move move;
+    int swing;
+    int nextSwing;
+    float moveTime;
+    float comboTimer;
+    float bufferTimer;
+    int lastRequestFrame = -1;
+    bool lunged, unlocked;
+    Vector3 attackDirection;
+    float lungeLength;
+
+    bool slamming, landed;
+    float impactTime;
+
+    enum Flight { InHand, Out, Wait, Return }
+    Flight flight;
+    float flightTime, spinAngle;
+    Vector3 flightPosition, flightDirection;
+
+    Vector3 restPosition, restScale;
+    Quaternion restRotation;
+    Quaternion modelRestRotation = Quaternion.identity;
+
+    readonly HashSet<Component> alreadyHit = new HashSet<Component>();
+
+    private void Awake()
+    {
+        restPosition = transform.localPosition;
+        restRotation = transform.localRotation;
+        restScale = transform.localScale;
+        if (Object != null) modelRestRotation = Object.localRotation;
 
         if (anime == null)
-            anime = GameObject.FindGameObjectWithTag("Ratchet").GetComponent<Animator>();
+        {
+            GameObject ratchet = GameObject.FindGameObjectWithTag("Ratchet");
+            if (ratchet != null) anime = ratchet.GetComponent<Animator>();
+        }
+        if (controller == null) controller = FindObjectOfType<RatchetController>();
+        if (player == null && controller != null) player = controller.transform;
+    }
 
-        if (controller == null)
-            controller = GameObject.FindObjectOfType<RatchetController>();
+    private void OnDisable()
+    {
+        // Vapenbyte mitt i ett slag eller kast
+        if (flight != Flight.InHand) ReturnToHand();
+        StopMove();
+        comboTimer = 0f;
+        bufferTimer = 0f;
+        nextSwing = 0;
     }
 
     private void Update()
     {
-        // S‰tt animation-state
+        if (anime == null || controller == null) return;
+
         anime.SetBool("Gun", false);
+        bufferTimer -= Time.deltaTime;
+        comboTimer -= Time.deltaTime;
 
-        if (gameObject.activeSelf)
+        if (AttackPressed()) RequestAttack();
+
+        // T.ex. d√∂d, skruvuppdrag eller kl√§ttring
+        if (!controller.CanAttack)
         {
-            // Attack (Melee)
-            if (Input.GetKeyDown(KeyCode.F) && !Isplaying && !isThrowing)
-            {
-                StartMeleeAttack();
-            }
+            if (flight != Flight.InHand) ReturnToHand();
+            StopMove();
+            bufferTimer = 0f;
+            return;
+        }
 
-            // Kast (Wrench Throw)
-            if (Input.GetKeyDown(KeyCode.Mouse1) && !isThrowing && !Isplaying)
-            {
-                StartCoroutine(ThrowWrenchRoutine());
-            }
+        moveTime += Time.deltaTime;
 
-            // Hantera lunge-fˆrflyttning
-            if (isMoving)
-            {
-                MoveForward();
-            }
+        switch (move)
+        {
+            case Move.Swing: UpdateSwing(); break;
+            case Move.Hyper: UpdateHyper(); break;
+            case Move.Throw: UpdateThrow(); break;
+        }
+
+        if (move != Move.None) return;
+
+        if (Input.GetKeyDown(KeyCode.Mouse1) && controller.IsGrounded)
+        {
+            StartThrow();
+        }
+        else if (bufferTimer > 0f)
+        {
+            if (!controller.IsGrounded) StartHyper();
+            else if (CrouchHeld()) StartThrow();
+            else StartSwing(comboTimer > 0f ? nextSwing : 0);
         }
     }
 
-    // --- MELEE LOGIK ---
-
-    void StartMeleeAttack()
+    private void LateUpdate()
     {
-        Isplaying = true; // Nu kan vi gˆra skada via OnTriggerEnter
-        if (wrnechsound) wrnechsound.Play();
+        // Under kastet ligger nyckeln kvar i handen i hierarkin, men ritas d√§r den flyger
+        if (flight == Flight.InHand) return;
 
-        // 1. Auto-aim: Titta pÂ n‰rmsta fiende
-        TryAutoTarget();
-
-        // 2. Starta animationer
-        anime.SetTrigger("Wrench");
-        if (animeWrench) animeWrench.SetTrigger("Hit");
-
-        // 3. Starta Lunge (hoppet framÂt)
-        targetPosition = player.position + player.forward * attackMoveDistance;
-        isMoving = true;
-
-        // 4. St‰ng av skadan efter en kort stund (n‰r svingen ‰r klar)
-        Invoke("EndAttack", 0.6f);
+        transform.position = flightPosition;
+        if (Object != null) Object.localRotation = modelRestRotation * Quaternion.Euler(0f, spinAngle, 0f);
+        else transform.rotation = Quaternion.Euler(90f, spinAngle, 0f);
     }
 
-    void TryAutoTarget()
+    // --- KNAPPAR ---
+
+    bool AttackPressed()
     {
-        Collider[] enemies = Physics.OverlapSphere(player.position, autoAimRadius, enemyLayer);
-        Transform closestEnemy = null;
-        float closestAngle = autoAimAngle;
+        return Input.GetKeyDown(KeyCode.F) ||
+               (controller.controls != null && controller.controls.PlaystationControlls.Wrench.WasPressedThisFrame());
+    }
 
-        foreach (var enemy in enemies)
+    bool CrouchHeld()
+    {
+        return Input.GetKey(crouchKey) ||
+               (controller.controls != null && controller.controls.PlaystationControlls.Crouch.IsPressed());
+    }
+
+    /// <summary>Sl√•r nu, eller s√• fort det p√•g√•ende slaget till√•ter. Anropas √§ven av WeaponSwitcher n√§r nyckeln tas fram.</summary>
+    public void RequestAttack()
+    {
+        if (lastRequestFrame == Time.frameCount) return;
+        lastRequestFrame = Time.frameCount;
+        bufferTimer = InputBuffer;
+    }
+
+    // --- KOMBO P√Ö MARKEN ---
+
+    void StartSwing(int index)
+    {
+        // Andra figurer med taggen "Ratchet" kan sakna slag 2
+        if (!HasState(Combo[index].State)) index = 0;
+
+        move = Move.Swing;
+        swing = index;
+        nextSwing = (index + 1) % Combo.Length;
+        BeginMove();
+        Aim();
+
+        if (HasState(Combo[index].State)) anime.CrossFadeInFixedTime(Combo[index].State, 0.05f, 0, 0f);
+        else anime.SetTrigger("Wrench");
+        PlaySwingEffects();
+
+        controller.BeginGroundAttack(attackDirection, 0f, 0f);
+    }
+
+    void UpdateSwing()
+    {
+        Swing current = Combo[swing];
+
+        if (!lunged && moveTime >= current.LungeAt)
         {
-            Vector3 dirToEnemy = (enemy.transform.position - player.position).normalized;
-            float angle = Vector3.Angle(player.forward, dirToEnemy);
+            lunged = true;
+            if (lungeLength > 0.05f && moveSpeed > 0f)
+                controller.BeginGroundAttack(attackDirection, moveSpeed, lungeLength / moveSpeed);
+        }
 
-            if (angle < closestAngle)
+        // Pr√∂vas √§ven rutan d√• f√∂nstret st√§nger, s√• att l√•g FPS inte hoppar √∂ver tr√§ffen
+        if (moveTime >= current.HitStart && moveTime - Time.deltaTime <= current.HitEnd)
+        {
+            int amount = swing == Combo.Length - 1 ? Scaled(thirdHitMultiplier) : damage;
+            Vector3 body = player.position + Vector3.up * 0.6f;
+
+            if (current.Spin) HitArea(body, spinRadius, amount);
+            else HitArea(body + player.forward * (hitReach * 0.5f), hitReach * 0.55f, amount);
+        }
+
+        if (!unlocked && moveTime >= current.UnlockAt)
+        {
+            unlocked = true;
+            controller.EndAttack();
+        }
+
+        if (bufferTimer > 0f && moveTime >= current.NextAt && controller.IsGrounded)
+        {
+            if (CrouchHeld()) StartThrow();
+            else StartSwing(nextSwing);
+            return;
+        }
+
+        bool leaving = unlocked && (controller.HasMoveInput || !controller.IsGrounded);
+        if (leaving || moveTime >= current.End)
+        {
+            if (leaving && controller.IsGrounded) controller.PlayLocomotion();
+            comboTimer = Mathf.Max(current.End - moveTime, 0f) + ComboGrace;
+            StopMove();
+        }
+    }
+
+    /// <summary>Sl√•r √•t styrriktningen, eller mot n√§rmaste m√•l framf√∂r Ratchet.</summary>
+    void Aim()
+    {
+        Vector3 wanted = controller.HasMoveInput ? controller.MoveInput.normalized : Flat(player.forward);
+        attackDirection = wanted;
+        lungeLength = controller.HasMoveInput ? Mathf.Max(attackMoveDistance, lungeDistance) : attackMoveDistance * 0.5f;
+
+        float best = float.MaxValue;
+        int count = Physics.OverlapSphereNonAlloc(player.position + Vector3.up * 0.6f, autoAimRadius, Overlaps, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (FindTarget(Overlaps[i]) == null) continue;
+
+            Vector3 to = Overlaps[i].bounds.center - player.position;
+            to.y = 0f;
+            float distance = to.magnitude;
+            if (distance < 0.05f || Vector3.Angle(wanted, to) > autoAimAngle || distance >= best) continue;
+
+            best = distance;
+            attackDirection = to / distance;
+
+            // Stanna framf√∂r m√•let i st√§llet f√∂r att kliva in i det
+            Vector3 extents = Overlaps[i].bounds.extents;
+            float gap = distance - Mathf.Max(extents.x, extents.z) - 0.5f;
+            lungeLength = Mathf.Clamp(gap, 0f, attackMoveDistance);
+        }
+    }
+
+    // --- HYPERSLAG I LUFTEN ---
+
+    void StartHyper()
+    {
+        if (!HasState(HyperState)) { bufferTimer = 0f; return; }
+
+        move = Move.Hyper;
+        BeginMove();
+        slamming = landed = false;
+        impactTime = 0f;
+
+        anime.SetFloat(HyperSpeedParameter, 1f);
+        anime.CrossFadeInFixedTime(HyperState, 0.05f, 0, 0f);
+        PlaySwingEffects();
+        controller.BeginAirAttack(hyperHop);
+    }
+
+    void UpdateHyper()
+    {
+        if (!landed)
+        {
+            if (controller.IsGrounded)
             {
-                closestAngle = angle;
-                closestEnemy = enemy.transform;
+                landed = true;
+                anime.SetFloat(HyperSpeedParameter, 1f);
+                anime.CrossFadeInFixedTime(HyperState, 0.03f, 0, HyperImpactStart);
+                if (wrnechsound) wrnechsound.Play();
             }
+            else if (!slamming && moveTime >= HyperWindup)
+            {
+                slamming = true;
+                anime.SetFloat(HyperSpeedParameter, 0f);
+                controller.Slam(hyperFallSpeed);
+            }
+            else if (moveTime > HyperWindup + HyperMaxFall)
+            {
+                // V√§ldigt h√∂gt fall: l√§mna tillbaka kontrollen
+                StopMove();
+                controller.PlayLocomotion();
+            }
+            if (!landed) return;
         }
 
-        if (closestEnemy != null)
+        if (impactTime <= HyperImpactHit)
+            HitArea(player.position + Vector3.up * 0.4f + player.forward * 0.5f, spinRadius, Scaled(hyperStrikeMultiplier));
+
+        impactTime += Time.deltaTime;
+
+        if (!unlocked && impactTime >= HyperUnlock)
         {
-            Vector3 lookDir = (closestEnemy.position - player.position).normalized;
-            lookDir.y = 0;
-            player.rotation = Quaternion.LookRotation(lookDir);
+            unlocked = true;
+            controller.EndAttack();
         }
-    }
 
-    void MoveForward()
-    {
-        Vector3 moveStep = player.forward * moveSpeed * Time.deltaTime;
-        controller.MyController.Move(moveStep);
-
-        // Stoppa om vi nÂtt mÂlet eller tiden ute
-        if (Vector3.Distance(player.position, targetPosition) < 0.2f)
+        bool leaving = unlocked && (controller.HasMoveInput || !controller.IsGrounded);
+        if (leaving || impactTime >= HyperEnd)
         {
-            isMoving = false;
+            if (leaving && controller.IsGrounded) controller.PlayLocomotion();
+            StopMove();
         }
     }
 
-    void EndAttack()
+    // --- KAST ---
+
+    void StartThrow()
     {
-        Isplaying = false;
-        isMoving = false;
+        move = Move.Throw;
+        BeginMove();
+        Aim();
+        controller.BeginGroundAttack(attackDirection, 0f, 0f);
+
+        if (HasState(ThrowState)) anime.CrossFadeInFixedTime(ThrowState, 0.05f, 0, 0f);
+        else anime.SetTrigger("ThrowWrench");
     }
 
-    // --- THROW LOGIK ---
-
-
+    /// <summary>Sl√§pper nyckeln. Anropas av h√§ndelsen i ThrowWrench.anim via Throw.cs.</summary>
     public void Throw1()
     {
-        StartCoroutine(ThrowWrenchRoutine());
+        if (move != Move.Throw || flight != Flight.InHand || unlocked || flightTime > 0f) return;
+
+        flight = Flight.Out;
+        flightTime = 0f;
+        spinAngle = 0f;
+        flightDirection = Flat(player.forward);
+        flightPosition = player.position + Vector3.up * 0.6f + flightDirection * 0.5f;
+        PlaySwingEffects();
     }
 
-
-    private IEnumerator ThrowWrenchRoutine()
+    void UpdateThrow()
     {
-        isThrowing = true;
-        Isplaying = true;
+        float dt = Time.deltaTime;
 
-        // Nollst‰ll triggern fˆrst fˆr att vara s‰ker pÂ att den inte "kˆar"
-        anime.ResetTrigger("ThrowWrench");
-        anime.SetTrigger("ThrowWrench");
-
-        transform.SetParent(null);
-
-        // Ut-kast
-        float timer = 0f;
-        while (timer < throwDuration)
+        if (flight == Flight.InHand)
         {
-            transform.position += transform.forward * throwSpeed * Time.deltaTime;
-            Object.Rotate(0f, 1000f * Time.deltaTime, 0f);
-            timer += Time.deltaTime;
-            yield return null;
+            if (flightTime <= 0f)
+            {
+                if (moveTime >= ThrowReleaseAt) Throw1();
+                return;
+            }
+
+            // F√•ngad: res p√• sig, men l√•t spelaren springa vidare
+            flightTime += dt;
+            if (!unlocked && flightTime >= ThrowCatchUnlock)
+            {
+                unlocked = true;
+                controller.EndAttack();
+            }
+            if (unlocked)
+            {
+                if (controller.HasMoveInput && controller.IsGrounded) controller.PlayLocomotion();
+                StopMove();
+            }
+            return;
         }
 
-        yield return new WaitForSeconds(returnDelay);
+        flightTime += dt;
+        spinAngle += 1440f * dt;
 
-        // Hem-v‰g (Vi l‰gger till en s‰kerhetstimer h‰r sÂ den inte loopar fˆr evigt)
-        float returnTimer = 0f;
-        while (Vector3.Distance(transform.position, handPosition.position) > 0.6f && returnTimer < 3f)
+        if (flight == Flight.Out)
         {
-            transform.position = Vector3.MoveTowards(transform.position, handPosition.position, throwSpeed * Time.deltaTime);
-            Object.Rotate(0f, 1000f * Time.deltaTime, 0f);
-            returnTimer += Time.deltaTime; // Om den inte hittar hem pÂ 3 sekunder, avbryt
-            yield return null;
+            float step = throwSpeed * dt;
+            bool blocked = BlockedAhead(step);
+            if (!blocked) flightPosition += flightDirection * step;
+            if (blocked || flightTime >= throwDuration) { flight = Flight.Wait; flightTime = 0f; }
+        }
+        else if (flight == Flight.Wait)
+        {
+            if (flightTime >= returnDelay)
+            {
+                flight = Flight.Return;
+                flightTime = 0f;
+                alreadyHit.Clear(); // Kan tr√§ffa igen p√• hemv√§gen
+            }
+        }
+        else
+        {
+            Vector3 hand = handPosition != null ? handPosition.position : player.position + Vector3.up * 0.6f;
+            flightPosition = Vector3.MoveTowards(flightPosition, hand, throwSpeed * dt);
+            if (Vector3.Distance(flightPosition, hand) < 0.3f || flightTime > ThrowMaxReturn)
+            {
+                ReturnToHand();
+                flightTime = 0.001f; // Markerar att nyckeln √§r f√•ngad
+                if (HasState(ThrowState)) anime.CrossFadeInFixedTime(ThrowState, 0.05f, 0, ThrowCatchStart);
+                return;
+            }
         }
 
-        // ≈terst‰ll allt
-        transform.SetParent(weaponParent);
-        transform.localPosition = Vector3.zero; // Anv‰nd nollst‰lld lokal position
-        transform.localRotation = Quaternion.identity;
-        Object.localRotation = Quaternion.identity;
-
-        isThrowing = false;
-        Isplaying = false;
+        HitArea(flightPosition, ThrowHitRadius, damage);
     }
 
-    // --- COLLISION LOGIK ---
-
-    private void OnTriggerEnter(Collider other)
+    bool BlockedAhead(float step)
     {
-        // Kolla om rˆrtÂngen ‰r "aktiv" (under sving eller kast)
-        if (!Isplaying) return;
+        if (!Physics.Raycast(flightPosition, flightDirection, out RaycastHit hit, step + 0.3f, ~0, QueryTriggerInteraction.Ignore)) return false;
+        return !hit.collider.transform.IsChildOf(player) && FindTarget(hit.collider) == null;
+    }
 
-        // H‰r anv‰nder vi "TryGetComponent" fˆr att slippa errors om script saknas
-        if (other.CompareTag("Box"))
+    void ReturnToHand()
+    {
+        flight = Flight.InHand;
+        transform.localPosition = restPosition;
+        transform.localRotation = restRotation;
+        transform.localScale = restScale;
+        if (Object != null) Object.localRotation = modelRestRotation;
+    }
+
+    // --- TR√ÑFFAR ---
+
+    void HitArea(Vector3 center, float radius, int amount)
+    {
+        int count = Physics.OverlapSphereNonAlloc(center, radius, Overlaps, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
         {
-            if (other.TryGetComponent(out Box box)) box.Break(damage);
-            SpawnEffect();
-        }
-        else if (other.CompareTag("Enemie"))
-        {
-            if (other.TryGetComponent(out EnemiesHealth enemy)) enemy.TakeDamage(damage);
-            SpawnEffect();
-        }
-        else if (other.CompareTag("Health"))
-        {
-            if (other.TryGetComponent(out HealthItem health)) health.Break(damage);
-        }
-        else if (other.CompareTag("AmmoBox"))
-        {
-            if (other.TryGetComponent(out AmmoCrate ammo)) ammo.Break(damage);
-        }
-        if (other.tag == "BoltCrate")
-        {
-            Destroy(other.gameObject);
+            Component target = FindTarget(Overlaps[i]);
+            if (target == null || !alreadyHit.Add(target)) continue;
+
+            Vector3 point = Overlaps[i].bounds.ClosestPoint(center);
+            ApplyHit(target, amount);
+            SpawnEffect(point);
         }
     }
 
-    void SpawnEffect()
+    /// <summary>Det nyckeln kan sl√• p√•: l√•dor och levande fiender.</summary>
+    static Component FindTarget(Collider other)
     {
-        if (particleSplash != null)
+        EnemiesHealth enemy = other.GetComponentInParent<EnemiesHealth>();
+        if (enemy != null) return enemy.health > 0 ? enemy : null;
+
+        if (other.TryGetComponent(out Box box)) return box;
+        if (other.TryGetComponent(out AmmoCrate ammo)) return ammo;
+        if (other.TryGetComponent(out HealthItem health)) return health;
+        if (other.TryGetComponent(out BonusBoltCrate bonus)) return bonus;
+        if (other.TryGetComponent(out Bomb_box bomb)) return bomb;
+        return null;
+    }
+
+    static void ApplyHit(Component target, int amount)
+    {
+        switch (target)
         {
-            particleSplash.Play();
+            case EnemiesHealth enemy: enemy.TakeDamage(amount); break;
+            case Box box: box.Break(amount); break;
+            case AmmoCrate ammo: ammo.Break(amount); break;
+            case HealthItem health: health.Break(amount); break;
+            case BonusBoltCrate bonus: bonus.Break(amount); break;
+            case Bomb_box bomb: bomb.StartFuse(); break;
         }
-        // H‰r kan du l‰gga till Isplaying = false om du bara vill tr‰ffa ETT objekt per slag
+    }
+
+    void SpawnEffect(Vector3 point)
+    {
+        if (hitSound) hitSound.Play();
+        if (particleSplash == null) return;
+        particleSplash.transform.position = point;
+        particleSplash.Play();
+    }
+
+    // --- HJ√ÑLP ---
+
+    void BeginMove()
+    {
+        moveTime = 0f;
+        bufferTimer = 0f;
+        flightTime = 0f;
+        lunged = false;
+        unlocked = false;
+        alreadyHit.Clear();
+    }
+
+    void StopMove()
+    {
+        if (move == Move.None) return;
+        if (move == Move.Hyper && anime != null) anime.SetFloat(HyperSpeedParameter, 1f);
+        move = Move.None;
+        if (controller != null) controller.EndAttack();
+    }
+
+    void PlaySwingEffects()
+    {
+        if (wrnechsound) wrnechsound.Play();
+        if (animeWrench) animeWrench.SetTrigger("Hit");
+    }
+
+    int Scaled(float multiplier) { return Mathf.RoundToInt(damage * multiplier); }
+
+    bool HasState(string state) { return anime.HasState(0, Animator.StringToHash(state)); }
+
+    static Vector3 Flat(Vector3 v)
+    {
+        v.y = 0f;
+        return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward;
     }
 }

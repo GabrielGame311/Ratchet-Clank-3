@@ -53,11 +53,20 @@ public class WeaponSwitcher : MonoBehaviour
         else if (Input.GetKeyDown(KeyCode.Alpha3)) SelectWeaponIndex(2);
         else if (Input.GetKeyDown(KeyCode.Alpha4)) SelectWeaponIndex(3);
 
-        // Aktivera skiftnyckel (F)
-        if (Input.GetKeyDown(KeyCode.F))
+        // Skiftnyckel (F eller fyrkant): tas fram och slår med samma tryck
+        if (WrenchPressed())
         {
             WrenchEnable();
+            if (Wrench_ != null && Wrench_.TryGetComponent(out Wrench wrench)) wrench.RequestAttack();
         }
+    }
+
+    bool WrenchPressed()
+    {
+        if (Input.GetKeyDown(KeyCode.F)) return true;
+        RatchetController ratchet = RatchetController.RatchetController_;
+        return ratchet != null && ratchet.controls != null &&
+               ratchet.controls.PlaystationControlls.Wrench.WasPressedThisFrame();
     }
 
     public void SelectWeaponIndex(int index)

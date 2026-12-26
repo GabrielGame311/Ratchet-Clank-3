@@ -439,7 +439,7 @@ MeshCollider:
   m_LayerOverridePriority: 0
   m_IsTrigger: 0
   m_ProvidesContacts: 0
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
@@ -700,16 +700,24 @@ MonoBehaviour:
   anime: {fileID: 8775588196781613271}
   animeWrench: {fileID: 4605982332473121482}
   wrnechsound: {fileID: 2657457301484422928}
+  hitSound: {fileID: 469211665564927512}
   particleSplash: {fileID: 2287357521623586535}
   enemyLayer:
     serializedVersion: 2
     m_Bits: 256
   moveSpeed: 5
   attackMoveDistance: 1
-  autoAimRadius: 2
+  autoAimRadius: 2.5
   autoAimAngle: 60
   lungeDistance: 1
-  damage: 1
+  damage: 30
+  hitReach: 1.6
+  spinRadius: 1.6
+  thirdHitMultiplier: 1.5
+  hyperStrikeMultiplier: 2
+  hyperHop: 5.5
+  hyperFallSpeed: 14
+  crouchKey: 99
   throwSpeed: 10
   returnDelay: 0
   throwDuration: 0.8
@@ -720,7 +728,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 192130231168716680}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cd3c563954f69b24ca6bb04adc1dd60c, type: 3}
   m_Name: 
@@ -27356,6 +27364,13 @@ MonoBehaviour:
   fade: {fileID: 0}
   SceneLoad: 
   Dielava: 0
+  hurtInvulnerability: 0.8
+  hurtColor: {r: 1, g: 0.25, b: 0.2, a: 1}
+  hurtSounds:
+  - {fileID: 8300000, guid: 039ba85f12c27464ea1dde60e1091e4c, type: 3}
+  - {fileID: 8300000, guid: e20b9f270ff6c1247927b9b11b72284a, type: 3}
+  - {fileID: 8300000, guid: 00c11ee2f81f12f44ba0b4b26d07ecfa, type: 3}
+  unblockableDamage: 100
 --- !u!82 &6826329526788457895
 AudioSource:
   m_ObjectHideFlags: 0
