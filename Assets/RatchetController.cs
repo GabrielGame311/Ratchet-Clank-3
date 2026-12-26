@@ -96,6 +96,7 @@ public class RatchetController : MonoBehaviour
     const float JumpAnimStart = 0.12f;
     const float DoubleJumpAnimStart = 0.08f;
     const float LandAnimStart = 0.2f;
+    const float WallJumpAnimStart = 0.12f;
 
     static readonly int JumpState = Animator.StringToHash("Jump1");
     static readonly int DoubleJumpState = Animator.StringToHash("DuobleJump");
@@ -105,6 +106,8 @@ public class RatchetController : MonoBehaviour
     static readonly int RunState = Animator.StringToHash("Run");
     static readonly int RunGunState = Animator.StringToHash("RunGun 0");
     static readonly int BootsState = Animator.StringToHash("SpeedBots");
+    static readonly int WallHoldState = Animator.StringToHash("WallHold");
+    static readonly int WallJumpState = Animator.StringToHash("WallJump");
 
     Vector3 moveInput;       // Styrriktning i världen, längd 0-1
     float climbInput;
@@ -123,7 +126,11 @@ public class RatchetController : MonoBehaviour
     bool fallAnimPlayed;
     float orginalStepOffset;
 
-    const float WallGraceTime = 0.15f; // Hoppet räknas även om man trycker lite för tidigt eller sent
+    const float WallGraceTime = 0.15f;  // Hoppet räknas även om man trycker lite för tidigt eller sent
+    const float WallGrabSpeed = 5f;     // Tar tag i väggen strax före hoppets topp, inte redan nere vid marken
+    const float WallMaxSlope = 0.5f;    // Väggen får luta upp till 30 grader
+    const float WallTurnTime = 0.15f;   // Så lång tid tar det att vända sig från väggen
+    const float WallFaceSpeed = 25f;
     Vector3 wallNormal;        // Vägrätt ut från väggen
     bool touchedWall;          // Nuddade en vägg under senaste Move()
     bool onWall;               // Hänger kvar på väggen
@@ -131,6 +138,7 @@ public class RatchetController : MonoBehaviour
     bool wallHoldUsed;
     float wallHoldTimer;
     float wallTouchTimer;
+    float wallTurn;            // Grader kvar att vända efter avstampet
     float earlyWallJumpTimer;
 
     // Styrs av Wrench.cs medan ett slag pågår
@@ -397,12 +405,17 @@ public class RatchetController : MonoBehaviour
         Launch(JumpSpeed * wallJumpHeightMultiple, false);
 
         planarVelocity = away * wallJumpSpeed;
-        transform.rotation = Quaternion.LookRotation(away);
         isWallJump = true;
+
+        // Han tittar över höger axel i animationen, så han vänder sig åt det hållet
+        wallTurn = Vector3.SignedAngle(transform.forward, away, Vector3.up);
+        if (wallTurn < -90f) wallTurn += 360f;
         doublejump = false;
         Boots = false;
         airTime = 0f;
-        PlayState(JumpState, 0.05f, JumpAnimStart);
+
+        if (anime.HasState(0, WallJumpState)) PlayState(WallJumpState, 0.05f, WallJumpAnimStart);
+        else PlayState(JumpState, 0.05f, JumpAnimStart);
     }
 
     void LeaveWall()
@@ -418,11 +431,11 @@ public class RatchetController : MonoBehaviour
     void OnControllerColliderHit(ControllerColliderHit hit)
     {
         if (grounded || isClimbing || attackLocked || isSwimming || !gravity || Gravity <= 0f) return;
-        if (Mathf.Abs(hit.normal.y) > 0.35f) return; // Golv, tak och branta backar
+        if (Mathf.Abs(hit.normal.y) > WallMaxSlope) return; // Golv, tak och branta backar
 
         Vector3 normal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
         if (Vector3.Dot(planarVelocity, normal) > -0.5f) return; // Bara om han är på väg in i väggen
-        if (!WallJump.Allows(hit.collider, MyController.bounds.center)) return;
+        if (!WallJump.Allows(hit.collider, hit.point, MyController.bounds.center)) return;
 
         wallNormal = normal;
         touchedWall = true;
@@ -435,9 +448,13 @@ public class RatchetController : MonoBehaviour
         if (onWall)
         {
             wallHoldTimer -= dt;
-            if (grounded || !touchedWall || wallHoldTimer <= 0f) onWall = false;
+            if (grounded || !touchedWall || wallHoldTimer <= 0f)
+            {
+                onWall = false;
+                if (!grounded) PlayState(FallState, 0.15f);
+            }
         }
-        else if (touchedWall && !grounded && !wallHoldUsed && (_directionY <= 0f || isWallJump))
+        else if (touchedWall && !grounded && !wallHoldUsed && (_directionY <= WallGrabSpeed || isWallJump))
         {
             onWall = true;
             wallHoldUsed = true;
@@ -447,7 +464,7 @@ public class RatchetController : MonoBehaviour
             canCutJump = false;
             wallHoldTimer = wallHoldTime;
             fallAnimPlayed = true;
-            PlayState(FallState, 0.1f);
+            PlayState(anime.HasState(0, WallHoldState) ? WallHoldState : FallState, 0.06f);
         }
     }
 
@@ -472,11 +489,16 @@ public class RatchetController : MonoBehaviour
 
         if (onWall)
         {
-            // Vänder ryggen mot väggen, redo att hoppa
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(wallNormal),
-                1f - Mathf.Exp(-turnSpeed * dt));
+            // Händerna och foten mot väggen
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-wallNormal),
+                1f - Mathf.Exp(-WallFaceSpeed * dt));
         }
-        else if (moveInput != Vector3.zero && !attackLocked && !wallFlight)
+        else if (wallFlight)
+        {
+            wallTurn = Mathf.MoveTowards(wallTurn, 0f, 180f / WallTurnTime * dt);
+            transform.rotation = Quaternion.LookRotation(planarVelocity) * Quaternion.Euler(0f, -wallTurn, 0f);
+        }
+        else if (moveInput != Vector3.zero && !attackLocked)
         {
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(moveInput),
                 1f - Mathf.Exp(-turnSpeed * dt));
@@ -654,7 +676,8 @@ public class RatchetController : MonoBehaviour
     {
         AnimatorStateInfo info = anime.IsInTransition(0) ? anime.GetNextAnimatorStateInfo(0) : anime.GetCurrentAnimatorStateInfo(0);
         int state = info.shortNameHash;
-        return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState;
+        return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState
+            || state == WallHoldState || state == WallJumpState;
     }
 
     void PlayState(int state, float fade, float startTime = 0f)
