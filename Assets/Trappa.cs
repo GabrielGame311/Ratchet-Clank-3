@@ -46,8 +46,10 @@ public class Trappa : MonoBehaviour
     void OnTriggerStay(Collider other)
     {
         if (other.CompareTag("Trappa") && RatchetController.RatchetController_.climbCooldown <= 0 && RatchetController.RatchetController_._directionY <= 0)
+        {
             RatchetController.RatchetController_.isClimbing = true;
             RatchetController.RatchetController_.anime.SetBool("Run", false);
+        }
     }
 
     void OnTriggerExit(Collider other) { if (other.CompareTag("Trappa")) RatchetController.RatchetController_.isClimbing = false; }
