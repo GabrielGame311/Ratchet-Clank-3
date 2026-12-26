@@ -7,8 +7,8 @@ using UnityEngine;
 /// </summary>
 public class DropshipPassenger : MonoBehaviour
 {
-    /// <summary>En fiende har just hoppat ur ett skepp.</summary>
-    public static event System.Action<GameObject> Launched;
+    /// <summary>En fiende har just hoppat ur ett skepp (skeppet, fienden).</summary>
+    public static event System.Action<GameObject, GameObject> Launched;
 
     public static void Launch(GameObject enemy, Transform ship, Collider[] shipColliders, float force, float startScale, float duration)
     {
@@ -22,7 +22,7 @@ public class DropshipPassenger : MonoBehaviour
         }
 
         enemy.AddComponent<DropshipPassenger>().StartCoroutine(Grow(enemy.transform, body, shipColliders, startScale, duration));
-        Launched?.Invoke(enemy);
+        Launched?.Invoke(ship.gameObject, enemy);
     }
 
     static IEnumerator Grow(Transform enemy, Collider[] body, Collider[] shipColliders, float startScale, float duration)

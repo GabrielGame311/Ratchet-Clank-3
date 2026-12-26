@@ -8,12 +8,10 @@ public class SpawnTime : MonoBehaviour
     [Header("Dropship Settings")]
     public GameObject[] SpawnDropship;
     public List<GameObject> DropshipsSpawned = new List<GameObject>();
-    [Tooltip("Sekunder mellan skeppen")]
+    [Tooltip("Sekunder från att skeppet är borta och dess fiender döda tills nästa skepp kommer")]
     public float TimeSpawnShip = 5f;
     [Tooltip("Hur många fiender varje skepp släpper, från början av skeppets egen lista")]
     public int EnemiesPerShip = 2;
-    [Tooltip("Nya skepp väntar när så många avsläppta fiender redan lever")]
-    public int MaxDroppedEnemies = 6;
     public Transform[] SpawnPoint; // Fallback om Spline saknas
 
     [Header("Splines for Dropships")]
@@ -38,11 +36,9 @@ public class SpawnTime : MonoBehaviour
     public int SpawnInt = 0;
 
     private float shipTimer;
-    private float timeSinceShip;
-    private bool isScrewed;
     private readonly List<GameObject> droppedEnemies = new List<GameObject>();
-    // Så länge är ett skepp i vägen för nästa vid avsläppningen
-    private const float MinShipGap = 6f;
+    // En fiende som ramlat så här långt under uppdraget är utanför banan
+    private const float FallDistance = 60f;
 
     void Awake()
     {
@@ -59,7 +55,10 @@ public class SpawnTime : MonoBehaviour
 
     void OnEnable() { DropshipPassenger.Launched += OnEnemyDropped; }
     void OnDisable() { DropshipPassenger.Launched -= OnEnemyDropped; }
-    void OnEnemyDropped(GameObject enemy) { droppedEnemies.Add(enemy); }
+    void OnEnemyDropped(GameObject ship, GameObject enemy)
+    {
+        if (DropshipsSpawned.Contains(ship)) droppedEnemies.Add(enemy);
+    }
 
     void Start()
     {
@@ -75,17 +74,17 @@ public class SpawnTime : MonoBehaviour
         // Rensa bort förstörda objekt ur listorna
         DropshipsSpawned.RemoveAll(ship => ship == null);
         EnemiesSpawned.RemoveAll(enemy => enemy == null);
-        droppedEnemies.RemoveAll(enemy => enemy == null);
+        droppedEnemies.RemoveAll(IsGone);
 
-        // Samma skepp kommer om och om igen tills nästa skruv är skruvad
-        shipTimer -= Time.deltaTime;
-        timeSinceShip += Time.deltaTime;
-        bool room = isScrewed || droppedEnemies.Count < MaxDroppedEnemies;
-        if (shipTimer <= 0f && room)
+        // Nästa skepp väntar tills det förra är borta och alla dess fiender är döda
+        if (DropshipsSpawned.Count == 0 && droppedEnemies.Count == 0)
         {
-            shipTimer = TimeSpawnShip;
-            isScrewed = false;
-            Spawn();
+            shipTimer -= Time.deltaTime;
+            if (shipTimer <= 0f)
+            {
+                shipTimer = TimeSpawnShip;
+                Spawn();
+            }
         }
 
         // Timer för Enemie Spawns
@@ -100,6 +99,17 @@ public class SpawnTime : MonoBehaviour
         }
     }
 
+    bool IsGone(GameObject enemy)
+    {
+        if (enemy == null) return true;
+        if (enemy.transform.position.y > transform.position.y - FallDistance) return false;
+
+        // Ramlat av banan. Annars skulle nästa skepp vänta för evigt
+        if (enemy.TryGetComponent(out EnemiesHealth health)) health.Escaped = true;
+        Destroy(enemy);
+        return true;
+    }
+
     public void RangerTalk()
     {
         if (sound != null && MissionSound != null && SpawnInt < MissionSound.Length)
@@ -108,10 +118,8 @@ public class SpawnTime : MonoBehaviour
             sound.Play();
         }
 
-        // Nästa skepp i listan flyger in direkt, men inte rakt in i det förra
+        // Skruven väljer vilket skepp i listan som kommer härnäst
         SpawnInt++;
-        isScrewed = true;
-        shipTimer = Mathf.Max(0f, MinShipGap - timeSinceShip);
     }
 
     void Spawn()
@@ -159,7 +167,6 @@ public class SpawnTime : MonoBehaviour
             pointScript.enemyPrefabs = Crew(pointScript.enemyPrefabs, sp);
         }
 
-        timeSinceShip = 0f;
         DropshipsSpawned.Add(sp);
     }
 
