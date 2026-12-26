@@ -919,7 +919,7 @@ MonoBehaviour:
   fireRate: 0.35
   burstPause: 1.5
   shotsPerBurst: 10
-  shootSound: {fileID: 8300000, guid: 5ca1f06f9bd1ff148bca5ccf2233048c, type: 3}
+  shootSound: {fileID: 8300000, guid: 799a6420c05cf3e469c0e50c08535be8, type: 3}
   muzzleFlashPrefab: {fileID: 0}
   playerOrbitRadius: 30
   playerFlyHeight: 2
@@ -948,39 +948,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 437bb863b25ca75428dc3c63c604f992, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  colorChangeDuration: 0.2
-  MaterialRed: []
   health: 100
   maxHealth: 0
-  anime: {fileID: 0}
-  clipsound: {fileID: 0}
-  destroy: 0
-  Bolt: {fileID: 7871827025308162823, guid: fb4742308d80c5e479e9ba8d2b600c08, type: 3}
-  knockbackForce: 2
-  ExplodePrefab: {fileID: 338328579755216214, guid: 9a34c9bc5e800cd428e6c544c798fd6d, type: 3}
-  SoundDamage: {fileID: 0}
   BossHealth: 0
   LevelXp: 0.1
   damageColor: {r: 1, g: 0, b: 0, a: 1}
   startColor: {r: 1, g: 1, b: 1, a: 1}
+  colorChangeDuration: 0.2
+  MaterialRed: []
+  anime: {fileID: 0}
   animes: {fileID: 0}
+  ExplodePrefab: {fileID: 338328579755216214, guid: 9a34c9bc5e800cd428e6c544c798fd6d, type: 3}
   DamageExplode: 0
-  ChangeColorTime: 0.2
-  damagish: 0
   ExplodeTime: 0.2
   DamageHitRange: 0
-  InfectorEffect: {fileID: 6532545777463119960, guid: 744ee8a45dff65e448ce5b6f538fb6a2, type: 3}
+  clipsound: {fileID: 0}
+  SoundDamage: {fileID: 0}
+  Bolt: {fileID: 7871827025308162823, guid: fb4742308d80c5e479e9ba8d2b600c08, type: 3}
   IsInfector: 0
   PlayerDetect:
     serializedVersion: 2
     m_Bits: 0
   currentTarget: {fileID: 0}
+  InfectorEffect: {fileID: 6532545777463119960, guid: 744ee8a45dff65e448ce5b6f538fb6a2, type: 3}
   baseInfectionDuration: 15
   durationIncreasePerLevel: 5
   edgeCheckDistance: 0.6
   groundLayer:
     serializedVersion: 2
     m_Bits: 0
+  IndexMission: 0
+  IsMissionEnemy: 0
 --- !u!54 &307570542081124379
 Rigidbody:
   m_ObjectHideFlags: 0

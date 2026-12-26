@@ -3988,35 +3988,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 437bb863b25ca75428dc3c63c604f992, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  colorChangeDuration: 0.2
-  MaterialRed: []
   health: 100
   maxHealth: 0
-  anime: {fileID: 8992314509128607835}
-  clipsound: {fileID: 8300000, guid: 99e0d8820518f6449aa8227c61df7a24, type: 3}
-  destroy: 0
-  Bolt: {fileID: 7871827025308162823, guid: fb4742308d80c5e479e9ba8d2b600c08, type: 3}
-  knockbackForce: 2
-  ExplodePrefab: {fileID: 0}
-  SoundDamage: {fileID: 8300000, guid: 99e0d8820518f6449aa8227c61df7a24, type: 3}
   BossHealth: 0
   LevelXp: 0.02
   damageColor: {r: 1, g: 0, b: 0, a: 1}
   startColor: {r: 1, g: 1, b: 1, a: 1}
+  colorChangeDuration: 0.2
+  MaterialRed: []
+  anime: {fileID: 8992314509128607835}
   animes: {fileID: 0}
+  ExplodePrefab: {fileID: 0}
   DamageExplode: 0
-  ChangeColorTime: 0.2
-  damagish: 0
   ExplodeTime: 0
   DamageHitRange: 1
-  InfectorEffect: {fileID: 6532545777463119960, guid: 744ee8a45dff65e448ce5b6f538fb6a2, type: 3}
+  clipsound: {fileID: 8300000, guid: fb68359c32cf3cc49a6fd1f9846e0dbc, type: 3}
+  SoundDamage: {fileID: 8300000, guid: fb68359c32cf3cc49a6fd1f9846e0dbc, type: 3}
+  Bolt: {fileID: 7871827025308162823, guid: fb4742308d80c5e479e9ba8d2b600c08, type: 3}
   IsInfector: 0
   PlayerDetect:
     serializedVersion: 2
     m_Bits: 0
   currentTarget: {fileID: 0}
+  InfectorEffect: {fileID: 6532545777463119960, guid: 744ee8a45dff65e448ce5b6f538fb6a2, type: 3}
   baseInfectionDuration: 15
   durationIncreasePerLevel: 5
+  edgeCheckDistance: 0.6
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0
+  IndexMission: 0
+  IsMissionEnemy: 0
 --- !u!54 &3008960607743087614
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -4057,7 +4059,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 0.15
+  m_Volume: 1
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -4065,10 +4067,10 @@ AudioSource:
   SpatializePostEffects: 0
   Priority: 128
   DopplerLevel: 1
-  MinDistance: 10
-  MaxDistance: 50
+  MinDistance: 1
+  MaxDistance: 30
   Pan2D: 0
-  rolloffMode: 0
+  rolloffMode: 1
   BypassEffects: 0
   BypassListenerEffects: 0
   BypassReverbZones: 0
@@ -4101,7 +4103,7 @@ AudioSource:
     m_Curve:
     - serializedVersion: 3
       time: 0
-      value: 0
+      value: 1
       inSlope: 0
       outSlope: 0
       tangentMode: 0
