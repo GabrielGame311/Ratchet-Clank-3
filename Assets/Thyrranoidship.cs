@@ -31,7 +31,16 @@ public class ThyrranoidArcShip : MonoBehaviour
     public float orbitSpeedMultiplier = 0.5f;
     public float bankingAmount = 55f;
 
+    [Header("Undanmanöver")]
+    [Tooltip("Hur mycket fortare skeppet flyger när det väjer efter en träff")]
+    public float evadeBoost = 1.8f;
+    public float evadeTime = 0.8f;
+    [Tooltip("Minsta tid mellan undanmanövrar")]
+    public float evadeCooldown = 2.5f;
+
     [Header("AI Logic")]
+    [Tooltip("Så långt från startplatsen skeppet flyger när det inte ser något mål")]
+    public float patrolRange = 80f;
     public float detectionRange = 60f;
     public LayerMask playerLayer;
     public LayerMask rangerLayer;
@@ -39,14 +48,30 @@ public class ThyrranoidArcShip : MonoBehaviour
     private GameObject currentTarget;
     private bool hasTarget = false;
     private bool targetIsPlayer = false;
-    private float orbitTimer;
+    private Collider targetCollider;
+    private DropshipReaction reaction;
+
+    // Flygning
+    private Vector3 home;
+    private Vector3 velocity;
+    private float orbitDirection = 1f;
+    private float nextManeuver;
+    private float heightOffset;
+    private float radiusScale = 1f;
+    private float evadeUntil;
+    private float nextEvade;
+    private bool circling;
+
+    // rotationSpeed är 50 i prefaben, och då vrider sig skeppet på en bildruta
+    private const float MaxTurnSpeed = 4f;
+    private static readonly int ShootState = Animator.StringToHash("Shoot");
+
     private Animator anime;
     private AudioSource audioSource;
 
     // Skjut-timers
     private float nextFireTime;
     private int currentBurstCount;
-    private bool isPauseBetweenBursts = false;
 
     void Start()
     {
@@ -54,7 +79,17 @@ public class ThyrranoidArcShip : MonoBehaviour
         audioSource = GetComponent<AudioSource>();
         if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
 
-        orbitTimer = Random.Range(0f, 10f);
+        home = transform.position;
+        orbitDirection = Random.value < 0.5f ? -1f : 1f;
+
+        reaction = DropshipReaction.Attach(gameObject);
+        reaction.maxBank = bankingAmount;
+        reaction.Hit += Evade;
+    }
+
+    void OnDestroy()
+    {
+        if (reaction != null) reaction.Hit -= Evade;
     }
 
     void Update()
@@ -68,9 +103,7 @@ public class ThyrranoidArcShip : MonoBehaviour
         }
         else
         {
-            // Flyg rakt fram när inget mål finns
-            transform.position += transform.forward * (moveSpeed * 0.4f) * Time.deltaTime;
-            if (anime) anime.SetBool("IsShooting", false);
+            Patrol();
         }
     }
 
@@ -92,6 +125,7 @@ public class ThyrranoidArcShip : MonoBehaviour
         if (players.Length > 0)
         {
             currentTarget = players[0].gameObject;
+            targetCollider = players[0];
             hasTarget = true;
             targetIsPlayer = true;
             return;
@@ -102,6 +136,7 @@ public class ThyrranoidArcShip : MonoBehaviour
         if (rangers.Length > 0)
         {
             currentTarget = rangers[0].gameObject;
+            targetCollider = rangers[0];
             hasTarget = true;
             targetIsPlayer = false;
         }
@@ -109,36 +144,86 @@ public class ThyrranoidArcShip : MonoBehaviour
 
     void HandleCombatFlight()
     {
-        float currentRadius = targetIsPlayer ? playerOrbitRadius : rangerOrbitRadius;
-        float currentHeight = targetIsPlayer ? playerFlyHeight : rangerFlyHeight;
+        float radius = targetIsPlayer ? playerOrbitRadius : rangerOrbitRadius;
+        float height = targetIsPlayer ? playerFlyHeight : rangerFlyHeight;
 
-        orbitTimer += Time.deltaTime * orbitSpeedMultiplier;
+        if (Time.time >= nextManeuver) ChooseManeuver();
 
-        float x = Mathf.Cos(orbitTimer) * currentRadius;
-        float z = Mathf.Sin(orbitTimer) * currentRadius;
+        bool evading = Time.time < evadeUntil;
+        float topSpeed = moveSpeed * (evading ? evadeBoost : 1f);
+        float circleSpeed = Mathf.Min(orbitSpeedMultiplier * radius, moveSpeed) * (evading ? evadeBoost : 1f);
 
-        Vector3 targetPos = currentTarget.transform.position + new Vector3(x, currentHeight, z);
+        Circle(currentTarget.transform.position + Vector3.up * (height + heightOffset), radius * radiusScale, circleSpeed, topSpeed);
+        TurnTo(currentTarget.transform.position - transform.position, rotationSpeed);
+        circling = true;
+    }
 
-        transform.position = Vector3.MoveTowards(transform.position, targetPos, moveSpeed * Time.deltaTime);
+    // Byter håll, höjd och avstånd då och då, så att skeppet inte går som på räls
+    void ChooseManeuver()
+    {
+        nextManeuver = Time.time + Random.Range(2.5f, 5f);
+        if (Random.value < 0.4f) orbitDirection = -orbitDirection;
+        heightOffset = Random.Range(-0.5f, 3.5f);
+        radiusScale = Random.Range(0.8f, 1.1f);
+    }
 
-        Vector3 dirToTarget = (currentTarget.transform.position - transform.position).normalized;
+    void Evade()
+    {
+        if (Time.time < nextEvade) return;
+        nextEvade = Time.time + evadeCooldown;
+        evadeUntil = Time.time + evadeTime;
+        nextManeuver = Time.time + Random.Range(1.5f, 3f);
+        orbitDirection = -orbitDirection;
+        heightOffset = Random.Range(2f, 5f);
+    }
 
-        if (dirToTarget != Vector3.zero)
+    /// <summary>Flyger runt en punkt med tröghet: skeppet gasar, bromsar och glider i stället för att byta fart direkt.</summary>
+    void Circle(Vector3 center, float radius, float circleSpeed, float topSpeed)
+    {
+        Vector3 outward = transform.position - center;
+        float above = outward.y;
+        outward.y = 0f;
+        float distance = outward.magnitude;
+        outward = distance > 0.1f ? outward / distance : transform.right;
+
+        Vector3 wanted = Vector3.Cross(Vector3.up, outward) * (orbitDirection * circleSpeed)
+                       + outward * Mathf.Clamp(radius - distance, -topSpeed, topSpeed)
+                       + Vector3.down * Mathf.Clamp(above, -topSpeed * 0.6f, topSpeed * 0.6f);
+        Fly(Vector3.ClampMagnitude(wanted, topSpeed), topSpeed);
+    }
+
+    void Fly(Vector3 wanted, float topSpeed)
+    {
+        velocity = Vector3.MoveTowards(velocity, wanted, topSpeed * 1.4f * Time.deltaTime);
+        transform.position += velocity * Time.deltaTime;
+    }
+
+    void TurnTo(Vector3 direction, float speed)
+    {
+        if (direction.sqrMagnitude < 0.01f) return;
+        DropshipReaction.Turn(transform, Quaternion.LookRotation(direction), Mathf.Min(speed, MaxTurnSpeed));
+    }
+
+    // Utan mål: fortsätt framåt, men cirkla runt startplatsen i stället för att flyga bort för alltid
+    void Patrol()
+    {
+        float speed = moveSpeed * 0.4f;
+        if (!circling && (transform.position - home).sqrMagnitude < patrolRange * patrolRange)
         {
-            Quaternion targetRot = Quaternion.LookRotation(dirToTarget);
-            float angleDiff = Vector3.SignedAngle(transform.forward, dirToTarget, Vector3.up);
-            float bank = Mathf.Clamp(angleDiff * 3f, -bankingAmount, bankingAmount);
-
-            targetRot *= Quaternion.Euler(0, 0, -bank);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * rotationSpeed);
+            Fly(transform.forward * speed, moveSpeed);
+            return;
         }
+
+        circling = true;
+        Circle(home, patrolRange * 0.4f, speed, moveSpeed * 0.7f);
+        TurnTo(new Vector3(velocity.x, 0f, velocity.z), 1.5f);
     }
 
     void HandleShootingTimer()
     {
-        if (Time.time < nextFireTime) return;
+        // Skjut bara när nosen pekar ungefär mot målet
+        if (Time.time < nextFireTime || !FacesTarget()) return;
 
-        // Skjut en salva
         Shooting();
         currentBurstCount++;
 
@@ -147,20 +232,27 @@ public class ThyrranoidArcShip : MonoBehaviour
             // Ta en paus mellan salvorna
             currentBurstCount = 0;
             nextFireTime = Time.time + burstPause;
-            if (anime) anime.SetBool("IsShooting", false);
         }
         else
         {
             // Nästa skott i samma salva
             nextFireTime = Time.time + fireRate;
-            if (anime) anime.SetBool("IsShooting", true);
         }
+    }
+
+    bool FacesTarget()
+    {
+        return Vector3.Angle(transform.forward, currentTarget.transform.position - transform.position) < 30f;
     }
 
     public void Shooting()
     {
         if (Point1) Fire(Point1);
         if (Point2) Fire(Point2);
+
+        // Kanonerna slår bakåt och skeppet rycker till
+        if (anime != null && anime.HasState(0, ShootState)) anime.Play(ShootState, 0, 0f);
+        if (reaction != null) reaction.Nudge(-transform.forward * 1.2f, 10f);
 
         if (shootSound != null && audioSource != null)
         {
@@ -172,17 +264,25 @@ public class ThyrranoidArcShip : MonoBehaviour
     {
         if (BulletPrefab == null || p == null) return;
 
-        GameObject b = Instantiate(BulletPrefab, p.position, p.rotation);
+        Quaternion aim = p.rotation;
+        if (currentTarget != null && FacesTarget())
+        {
+            // Sikta på målet även när skeppet gungar, med lite spridning
+            Vector3 center = targetCollider != null ? targetCollider.bounds.center : currentTarget.transform.position;
+            aim = Quaternion.LookRotation(center - p.position) * Quaternion.Euler(Random.Range(-1.5f, 1.5f), Random.Range(-1.5f, 1.5f), 0f);
+        }
+
+        GameObject b = Instantiate(BulletPrefab, p.position, aim);
         
         Rigidbody rb = b.GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.linearVelocity = p.forward * ShootForce;
+            rb.linearVelocity = aim * Vector3.forward * ShootForce;
         }
 
         if (muzzleFlashPrefab != null)
         {
-            GameObject flash = Instantiate(muzzleFlashPrefab, p.position, p.rotation);
+            GameObject flash = Instantiate(muzzleFlashPrefab, p.position, aim);
             Destroy(flash, 0.5f);
         }
 

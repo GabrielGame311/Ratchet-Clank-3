@@ -33,7 +33,7 @@ public class SmoothDropship : MonoBehaviour
     public float brakeSettleSpeed = 3f;
 
     [Header("Spawn Settings")]
-    public GameObject[] enemyPrefabs;
+    public GameObject[] enemyPrefabs = new GameObject[0];
     public Transform spawnPoint;
     public float timeBetweenEnemies = 0.4f;
     [Tooltip("Kraften fienderna skjuts ut med (båge framåt/nedåt)")]
@@ -52,10 +52,15 @@ public class SmoothDropship : MonoBehaviour
     private enum ShipState { Incoming, Braking, Dropping, Exiting, Finished }
     private ShipState currentState = ShipState.Incoming;
     private Animator anim;
+    private DropshipReaction reaction;
     private Vector3 currentTarget;
     private float currentSpeed;
-    private Vector3 overshootTarget;
-    private float brakeTimer = 0f;
+    private DropshipBrake brake;
+    private Vector3 brakeStart;
+    private Vector3 brakeDirection;
+    private Vector3 heading;
+    private float exitTime;
+    private bool goingToWayPoint;
 
     private Collider[] shipColliders;
 
@@ -65,15 +70,13 @@ public class SmoothDropship : MonoBehaviour
         audioSource = GetComponent<AudioSource>();
         currentSpeed = entrySpeed;
 
+        reaction = DropshipReaction.Attach(gameObject);
+        reaction.maxBank = bankingAmount;
         shipColliders = GetComponentsInChildren<Collider>();
 
-        if (dropPoint != null)
+        if (dropPoint == null)
         {
-            currentTarget = dropPoint.position;
-        }
-        else
-        {
-            Debug.LogError("Drop Point saknas på " + gameObject.name);
+            Debug.LogWarning("Drop Point saknas på " + gameObject.name + ", skeppet svävar kvar där det står");
         }
 
         SetThrustersEmission(1f); // Normala motorpartiklar vid start
@@ -84,8 +87,7 @@ public class SmoothDropship : MonoBehaviour
         switch (currentState)
         {
             case ShipState.Incoming:
-            case ShipState.Exiting:
-                MoveShip();
+                if (dropPoint != null) FlyIn();
                 break;
 
             case ShipState.Braking:
@@ -93,116 +95,91 @@ public class SmoothDropship : MonoBehaviour
                 break;
 
             case ShipState.Dropping:
-                ApplyHoverEffect();
+                // Själva svävandet sköts av DropshipReaction
+                if (dropPoint != null) TurnTo(dropPoint.rotation);
+                break;
+
+            case ShipState.Exiting:
+                FlyOut();
                 break;
         }
     }
 
-    void MoveShip()
+    void FlyIn()
     {
-        if (currentState == ShipState.Exiting)
+        Vector3 toDrop = dropPoint.position - transform.position;
+        float distance = toDrop.magnitude;
+
+        if (distance <= DropshipBrake.Distance(currentSpeed) + currentSpeed * Time.deltaTime)
         {
-            // Öka farten extremt snabbt (Rocket Boost!)
-            currentSpeed = Mathf.MoveTowards(currentSpeed, maxExitSpeed, accelerationRate * Time.deltaTime);
-            SetThrustersEmission(2.5f); // Gör eld-effekten mycket större!
+            currentState = ShipState.Braking;
+            brakeStart = transform.position;
+            brakeDirection = distance > 0.01f ? toDrop / distance : transform.forward;
+            brake = DropshipBrake.Begin(currentSpeed, distance, brakeOvershootAmount, brakeSettleSpeed);
+            HandleBraking();
+            return;
         }
 
-        transform.position = Vector3.MoveTowards(transform.position, currentTarget, currentSpeed * Time.deltaTime);
-
-        Vector3 direction = (currentTarget - transform.position).normalized;
-        if (direction != Vector3.zero)
-        {
-            Quaternion targetRot = Quaternion.LookRotation(direction);
-            float angleDiff = Vector3.SignedAngle(transform.forward, direction, Vector3.up);
-            float targetBank = Mathf.Clamp(angleDiff * 2.5f, -bankingAmount, bankingAmount);
-            targetRot *= Quaternion.Euler(0, 0, -targetBank);
-
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * turnSpeed);
-        }
-
-        // När vi är nära målet
-        if (Vector3.Distance(transform.position, currentTarget) < 3f)
-        {
-            if (currentState == ShipState.Incoming)
-            {
-                // Istället för att bara stanna, påbörja den tunga inbromsningen (Overshoot)
-                SetupBrakeOvershoot();
-            }
-            else
-            {
-                CheckNextState();
-            }
-        }
-    }
-
-    void SetupBrakeOvershoot()
-    {
-        currentState = ShipState.Braking;
-        brakeTimer = 0f;
-        
-        // Räkna ut en punkt lite framför drop-punkten som skeppet glider förbi till
-        Vector3 forwardDir = (dropPoint.position - transform.position).normalized;
-        overshootTarget = dropPoint.position + (forwardDir * brakeOvershootAmount);
+        transform.position += toDrop / distance * (currentSpeed * Time.deltaTime);
+        TurnTo(LookAlong(toDrop));
     }
 
     void HandleBraking()
     {
-        brakeTimer += Time.deltaTime * brakeSettleSpeed;
+        transform.position = brakeStart + brakeDirection * brake.Step(Time.deltaTime);
+        if (dropPoint != null) TurnTo(dropPoint.rotation);
 
-        // Använd en Sinus-kurva för att mjukt glida förbi dropPoint och sedan fjädra tillbaka
-        float t = Mathf.Sin(brakeTimer * Mathf.PI * 0.5f); // Går från 0 till 1
-        
-        if (brakeTimer < 1f)
-        {
-            // Glider framåt mot overshoot-punkten
-            transform.position = Vector3.Lerp(transform.position, overshootTarget, t);
-        }
-        else
-        {
-            // Fjädrar tillbaka och landar perfekt på dropPoint
-            transform.position = Vector3.Lerp(transform.position, dropPoint.position, (brakeTimer - 1f));
-            
-            if (brakeTimer >= 2f)
-            {
-                transform.position = dropPoint.position;
-                StartCoroutine(DropSequence());
-            }
-        }
-
-        // Mjuk broms-rotation
-        transform.rotation = Quaternion.Slerp(transform.rotation, dropPoint.rotation, Time.deltaTime * turnSpeed);
-    }
-
-    void CheckNextState()
-    {
-        if (currentState == ShipState.Exiting)
-        {
-            if (exitWayPoint != null && currentTarget == exitWayPoint.position)
-            {
-                CalculateEscapeVector();
-            }
-            else
-            {
-                currentState = ShipState.Finished;
-                Destroy(gameObject);
-            }
-        }
+        if (brake.Done) StartCoroutine(DropSequence());
     }
 
     void StartExitSequence()
     {
         currentState = ShipState.Exiting;
-        
-        if (exitWayPoint != null)
+        SetThrustersEmission(2.5f); // Gör eld-effekten mycket större!
+
+        // Skeppet börjar stillastående, gasar åt det håll nosen pekar och svänger sedan ut
+        currentSpeed = 0f;
+        exitTime = 0f;
+        heading = transform.forward;
+
+        goingToWayPoint = exitWayPoint != null;
+        if (goingToWayPoint) currentTarget = exitWayPoint.position;
+        else CalculateEscapeVector();
+    }
+
+    void FlyOut()
+    {
+        float dt = Time.deltaTime;
+        exitTime += dt;
+
+        Vector3 toTarget = currentTarget - transform.position;
+        float angle = Vector3.Angle(heading, toTarget);
+
+        // Gasa mjukt i början, och full fart först när nosen pekar ungefär rätt
+        float throttle = Mathf.Lerp(0.3f, 1f, exitTime / 0.6f);
+        float topSpeed = maxExitSpeed * Mathf.Lerp(1f, 0.35f, (angle - 20f) / 70f);
+        currentSpeed = Mathf.MoveTowards(currentSpeed, topSpeed, accelerationRate * throttle * dt);
+
+        // Svänger skarpare ju längre det tar, så att skeppet aldrig fastnar i en cirkel runt målet
+        float turnRate = 50f + 25f * exitTime;
+        heading = Vector3.RotateTowards(heading, toTarget.normalized, turnRate * Mathf.Deg2Rad * dt, 0f);
+
+        transform.position += heading * (currentSpeed * dt);
+        TurnTo(LookAlong(heading));
+
+        if (Vector3.Distance(transform.position, currentTarget) > Mathf.Max(5f, currentSpeed * dt * 2f)) return;
+
+        if (goingToWayPoint)
         {
-            currentTarget = exitWayPoint.position;
+            goingToWayPoint = false;
+            CalculateEscapeVector();
         }
         else
         {
-            CalculateEscapeVector();
+            currentState = ShipState.Finished;
+            if (TryGetComponent(out EnemiesHealth health)) health.Escaped = true;
+            Destroy(gameObject);
         }
-
-        currentSpeed += 15f; // Extra kick direkt!
     }
 
     void CalculateEscapeVector()
@@ -215,22 +192,18 @@ public class SmoothDropship : MonoBehaviour
         currentTarget = transform.position + escapeDirection * finalExitDistance;
     }
 
-    void ApplyHoverEffect()
+    void TurnTo(Quaternion rotation)
     {
-        if (dropPoint == null) return;
+        DropshipReaction.Turn(transform, rotation, turnSpeed);
+    }
 
-        // Intensivt och "nervöst" hovrande
-        float hover = Mathf.Sin(Time.time * 4.5f) * 0.35f; 
-        transform.position = dropPoint.position + new Vector3(0, hover, 0);
-
-        float roll = Mathf.Sin(Time.time * 3.5f) * 5f;
-        float pitch = Mathf.Cos(Time.time * 3.0f) * 2.5f;
-        
-        transform.rotation = Quaternion.Slerp(
-            transform.rotation, 
-            dropPoint.rotation * Quaternion.Euler(pitch, 0, roll), 
-            Time.deltaTime * 6f
-        );
+    // Nosen följer färden, men skeppet ställer sig aldrig på högkant
+    Quaternion LookAlong(Vector3 direction)
+    {
+        Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+        if (flat.sqrMagnitude < 0.0001f) return transform.rotation;
+        float climb = Mathf.Atan2(direction.y, flat.magnitude) * Mathf.Rad2Deg;
+        return Quaternion.LookRotation(flat) * Quaternion.Euler(-Mathf.Clamp(climb, -20f, 20f), 0f, 0f);
     }
 
     IEnumerator DropSequence()
@@ -245,8 +218,11 @@ public class SmoothDropship : MonoBehaviour
         {
             if (prefab != null)
             {
-                GameObject enemy = Instantiate(prefab, spawnPoint.position, spawnPoint.rotation);
-                StartCoroutine(ScaleAndLaunchEnemy(enemy));
+                Vector3 position = spawnPoint != null ? spawnPoint.position : transform.TransformPoint(0f, 1.642f, -3.248f);
+                Quaternion rotation = spawnPoint != null ? spawnPoint.rotation : transform.rotation * Quaternion.Euler(0f, 180f, 0f);
+                GameObject enemy = Instantiate(prefab, position, rotation);
+                DropshipPassenger.Launch(enemy, transform, shipColliders, enemyLaunchForce, startScaleFactor, scaleUpDuration);
+                reaction.Nudge(Vector3.up * 1.2f, 25f); // Skeppet gungar till när tyngden försvinner
                 yield return new WaitForSeconds(timeBetweenEnemies);
             }
         }
@@ -256,59 +232,6 @@ public class SmoothDropship : MonoBehaviour
         yield return new WaitForSeconds(0.8f);
 
         StartExitSequence();
-    }
-
-    IEnumerator ScaleAndLaunchEnemy(GameObject enemy)
-    {
-        if (enemy == null) yield break;
-
-        Vector3 originalScale = enemy.transform.localScale;
-        enemy.transform.localScale = originalScale * startScaleFactor;
-
-        Rigidbody enemyRb = enemy.GetComponent<Rigidbody>();
-        Collider enemyCollider = enemy.GetComponent<Collider>();
-
-        // Stäng av kollisioner tillfälligt
-        if (enemyCollider != null)
-        {
-            enemyCollider.enabled = false;
-
-            if (shipColliders != null)
-            {
-                foreach (Collider shipCol in shipColliders)
-                {
-                    if (shipCol != null) Physics.IgnoreCollision(enemyCollider, shipCol, true);
-                }
-            }
-        }
-
-        // Skjut ut fienden i en härlig fallande båge
-        if (enemyRb != null)
-        {
-            enemyRb.linearVelocity = Vector3.zero;
-            Vector3 pushDir = (transform.forward * 1.9f + Vector3.down * 0.1f).normalized;
-            enemyRb.AddForce(pushDir * enemyLaunchForce, ForceMode.Impulse);
-        }
-
-        // Mjuk uppskalning
-        float timer = 0f;
-        while (timer < scaleUpDuration)
-        {
-            if (enemy == null) yield break;
-
-            timer += Time.deltaTime;
-            float progress = timer / scaleUpDuration;
-            enemy.transform.localScale = Vector3.Lerp(originalScale * startScaleFactor, originalScale, progress);
-            
-            yield return null;
-        }
-
-        // Aktivera kollisioner igen
-        if (enemy != null)
-        {
-            enemy.transform.localScale = originalScale;
-            if (enemyCollider != null) enemyCollider.enabled = true;
-        }
     }
 
     // Ändrar partiklarnas storlek dynamiskt beroende på om vi bromsar, hovrar eller flyr!

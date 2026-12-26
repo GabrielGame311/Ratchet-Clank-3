@@ -52,6 +52,11 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
     public int IndexMission;
     public bool IsMissionEnemy = false;
 
+    /// <summary>Raised on every hit, after health has been lowered.</summary>
+    public event System.Action<int> Damaged;
+    /// <summary>Set when the enemy flies away alive: it is removed without explosion, bolts or XP.</summary>
+    [HideInInspector] public bool Escaped = false;
+
     // Private Runtime State
     private Rigidbody rb;
     private List<Material> cachedMaterials = new List<Material>();
@@ -247,6 +252,9 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
     // --- DAMAGE & DEATH ---
     public void TakeDamage(int damage)
     {
+        TryGetComponent(out DropshipReaction dropship);
+        if (dropship != null && dropship.Crashing) return;
+
         health -= damage;
         damagish = true;
         changeColorTimeTimer = colorChangeDuration;
@@ -256,6 +264,8 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
             SpawnExplosion();
             DamageExplode = false;
         }
+
+        Damaged?.Invoke(damage);
 
         if (health <= 0)
         {
@@ -270,7 +280,8 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
             }
         }
 
-        if (damage > 2 && rb != null)
+        // Dropships rock from hits in DropshipReaction instead
+        if (dropship == null && damage > 2 && rb != null)
         {
             Vector3 jumpDirection = -transform.forward + Vector3.up * 0.5f;
             rb.AddForce(jumpDirection.normalized * DamageHitRange, ForceMode.Impulse);
@@ -282,6 +293,13 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
 
     public void Die()
     {
+        // Dropships go down spinning, and are destroyed when they hit the ground
+        if (TryGetComponent(out DropshipReaction dropship))
+        {
+            dropship.Crash();
+            return;
+        }
+
         if (anime != null) anime.SetTrigger("Die");
 
         BloodFly bloodFly = GetComponent<BloodFly>();
@@ -321,7 +339,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
     private void OnDestroy()
     {
         // Grant XP
-        WeaponsUI ui = FindObjectOfType<WeaponsUI>();
+        WeaponsUI ui = Escaped ? null : FindObjectOfType<WeaponsUI>();
         if (ui != null)
         {
             ui.AddXP(LevelXp);
@@ -330,7 +348,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
         // Destroy active particle clone, NOT prefab asset
         if (infectorClone != null) Destroy(infectorClone);
 
-        if (!DamageExplode && ExplodePrefab != null)
+        if (!Escaped && !DamageExplode && ExplodePrefab != null)
         {
             SpawnExplosion();
         }
@@ -349,7 +367,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
             }
         }
 
-        if (Bolt != null)
+        if (!Escaped && Bolt != null)
         {
             Instantiate(Bolt, transform.position, transform.rotation);
         }

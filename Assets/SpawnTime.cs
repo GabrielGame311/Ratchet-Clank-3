@@ -90,23 +90,21 @@ public class SpawnTime : MonoBehaviour
 
         // Hämta aktiv Spline om den finns i listan
         SplineContainer activeSpline = null;
-        if (DropshipSplines != null && SpawnInt < DropshipSplines.Length)
+        if (DropshipSplines != null && DropshipSplines.Length > 0)
         {
-            activeSpline = DropshipSplines[SpawnInt];
+            // Finns det fler vågor än splines används den sista splinen igen
+            activeSpline = DropshipSplines[Mathf.Min(SpawnInt, DropshipSplines.Length - 1)];
         }
 
-        Vector3 spawnPos = DropshipSplines[SpawnInt].Spline.GetBounds().center; // Default position om ingen Spline finns
+        Vector3 spawnPos = transform.position;
         Quaternion spawnRot = Quaternion.identity;
         bool validSpawnFound = false;
 
         if (activeSpline != null)
         {
-            // Beräkna startposition från Spline
-            Vector3 localPos = (Vector3)activeSpline.EvaluatePosition(0f);
-            Vector3 localTangent = (Vector3)activeSpline.EvaluateTangent(0f);
-
-            spawnPos = activeSpline.transform.TransformPoint(localPos);
-            Vector3 worldTangent = activeSpline.transform.TransformDirection(localTangent);
+            // Startposition från Spline (SplineContainer svarar redan i World Space)
+            spawnPos = (Vector3)activeSpline.EvaluatePosition(0f);
+            Vector3 worldTangent = (Vector3)activeSpline.EvaluateTangent(0f);
 
             spawnRot = (worldTangent != Vector3.zero) ? Quaternion.LookRotation(worldTangent) : activeSpline.transform.rotation;
             validSpawnFound = true;
@@ -126,11 +124,20 @@ public class SpawnTime : MonoBehaviour
         }
 
         // Instansiera skeppet
-        GameObject sp = Instantiate(SpawnDropship[SpawnInt], SpawnPoint[SpawnInt].transform.position, spawnRot);
+        GameObject sp = Instantiate(SpawnDropship[SpawnInt], spawnPos, spawnRot);
 
         // Skicka med splinen till skeppsskriptet
         if (activeSpline != null && sp.TryGetComponent<SmoothDropshipSpline>(out var splineScript))
         {
+            splineScript.InitSpline(activeSpline);
+        }
+        else if (activeSpline != null && sp.TryGetComponent<SmoothDropship>(out var pointScript) && pointScript.dropPoint == null)
+        {
+            // Den äldre sorten kan inte veta sin Drop Point när den skapas här, så den får följa splinen i stället
+            pointScript.enabled = false;
+            splineScript = sp.AddComponent<SmoothDropshipSpline>();
+            splineScript.enemyPrefabs = pointScript.enemyPrefabs;
+            splineScript.spawnPoint = pointScript.spawnPoint;
             splineScript.InitSpline(activeSpline);
         }
 
