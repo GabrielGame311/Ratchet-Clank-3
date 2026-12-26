@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public class SmoothDropship : MonoBehaviour
 {
@@ -33,7 +34,9 @@ public class SmoothDropship : MonoBehaviour
     public float brakeSettleSpeed = 3f;
 
     [Header("Spawn Settings")]
+    [FormerlySerializedAs("enemies")] // Äldre prefabar, t.ex. laserskeppet i Markedia
     public GameObject[] enemyPrefabs = new GameObject[0];
+    [FormerlySerializedAs("SpawnPoint")]
     public Transform spawnPoint;
     public float timeBetweenEnemies = 0.4f;
     [Tooltip("Kraften fienderna skjuts ut med (båge framåt/nedåt)")]

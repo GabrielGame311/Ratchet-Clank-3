@@ -7,9 +7,13 @@ using UnityEngine;
 /// </summary>
 public class DropshipPassenger : MonoBehaviour
 {
+    /// <summary>En fiende har just hoppat ur ett skepp.</summary>
+    public static event System.Action<GameObject> Launched;
+
     public static void Launch(GameObject enemy, Transform ship, Collider[] shipColliders, float force, float startScale, float duration)
     {
-        Collider body = enemy.GetComponent<Collider>();
+        // Lasersoldaten har flera kollisionsytor, så ta med alla
+        Collider[] body = System.Array.FindAll(enemy.GetComponentsInChildren<Collider>(), part => part.enabled);
 
         if (enemy.TryGetComponent(out Rigidbody rb))
         {
@@ -18,12 +22,13 @@ public class DropshipPassenger : MonoBehaviour
         }
 
         enemy.AddComponent<DropshipPassenger>().StartCoroutine(Grow(enemy.transform, body, shipColliders, startScale, duration));
+        Launched?.Invoke(enemy);
     }
 
-    static IEnumerator Grow(Transform enemy, Collider body, Collider[] shipColliders, float startScale, float duration)
+    static IEnumerator Grow(Transform enemy, Collider[] body, Collider[] shipColliders, float startScale, float duration)
     {
         Vector3 fullSize = enemy.localScale;
-        if (body != null) body.enabled = false;
+        foreach (Collider own in body) own.enabled = false;
 
         for (float time = 0f; time < duration; time += Time.deltaTime)
         {
@@ -32,12 +37,13 @@ public class DropshipPassenger : MonoBehaviour
         }
 
         enemy.localScale = fullSize;
-        if (body != null)
+        foreach (Collider own in body)
         {
-            body.enabled = true;
+            if (own == null) continue;
+            own.enabled = true;
             // Efter att kollisionen slagits på, annars glömmer Unity det
             foreach (Collider part in shipColliders)
-                if (part != null && part.enabled) Physics.IgnoreCollision(body, part, true);
+                if (part != null && part.enabled) Physics.IgnoreCollision(own, part, true);
         }
         Destroy(enemy.GetComponent<DropshipPassenger>());
     }

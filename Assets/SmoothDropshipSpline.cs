@@ -52,6 +52,7 @@ public class SmoothDropshipSpline : MonoBehaviour
     private float currentSpeed;
     private float currentDistanceAlongSpline = 0f;
     private float totalSplineLength = 1f;
+    private Spline route;
 
     private DropshipBrake brake;
     private float brakeStartDistance;
@@ -80,7 +81,19 @@ public class SmoothDropshipSpline : MonoBehaviour
     public void InitSpline(SplineContainer path)
     {
         splinePath = path;
-        totalSplineLength = Mathf.Max(splinePath.CalculateLength(), 0.01f);
+
+        // En SplineContainer kan ha flera banor, och en av dem kan vara en ensam punkt. Flyg den längsta
+        route = null;
+        foreach (Spline spline in splinePath.Splines)
+        {
+            if (route == null || spline.GetLength() > route.GetLength()) route = spline;
+        }
+        if (route == null)
+        {
+            splinePath = null;
+            return;
+        }
+        totalSplineLength = Mathf.Max(route.GetLength(), 0.01f);
         currentDistanceAlongSpline = 0f;
 
         // Stäng av fysik/gravitation om skeppet har Rigidbody
@@ -117,7 +130,7 @@ public class SmoothDropshipSpline : MonoBehaviour
 
             case ShipState.Dropping:
                 // Själva svävandet sköts av DropshipReaction
-                TurnAlongSpline();
+                FollowSpline();
                 break;
 
             case ShipState.Exiting:
@@ -238,14 +251,14 @@ public class SmoothDropshipSpline : MonoBehaviour
         }
     }
 
-    // --- Hjälpfunktioner. SplineContainer svarar redan i World Space ---
+    // --- Hjälpfunktioner för Unity Splines i World Space ---
     private Vector3 GetSplineWorldPosition(float t)
     {
-        return (Vector3)splinePath.EvaluatePosition(t);
+        return splinePath.transform.TransformPoint((Vector3)SplineUtility.EvaluatePosition(route, t));
     }
 
     private Vector3 GetSplineWorldTangent(float t)
     {
-        return ((Vector3)splinePath.EvaluateTangent(t)).normalized;
+        return splinePath.transform.TransformDirection((Vector3)SplineUtility.EvaluateTangent(route, t)).normalized;
     }
 }

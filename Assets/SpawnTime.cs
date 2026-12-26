@@ -8,13 +8,20 @@ public class SpawnTime : MonoBehaviour
     [Header("Dropship Settings")]
     public GameObject[] SpawnDropship;
     public List<GameObject> DropshipsSpawned = new List<GameObject>();
+    [Tooltip("Sekunder mellan skeppen")]
     public float TimeSpawnShip = 5f;
-    private float startTime;
+    [Tooltip("Hur många fiender varje skepp släpper, från början av skeppets egen lista")]
+    public int EnemiesPerShip = 2;
+    [Tooltip("Nya skepp väntar när så många avsläppta fiender redan lever")]
+    public int MaxDroppedEnemies = 6;
     public Transform[] SpawnPoint; // Fallback om Spline saknas
 
     [Header("Splines for Dropships")]
     [Tooltip("Dra in din SplineContainer från Scene-vyn hit för varje våg!")]
     public SplineContainer[] DropshipSplines;
+    [Range(0.05f, 0.95f)]
+    [Tooltip("Var längs splinen skeppen stannar och släpper fienderna (0 = början, 1 = slutet)")]
+    public float DropPointTime = 0.56f;
 
     [Header("Enemy Settings")]
     public GameObject[] SpawnEnemie;
@@ -30,9 +37,33 @@ public class SpawnTime : MonoBehaviour
     [Header("Current Wave / Index")]
     public int SpawnInt = 0;
 
+    private float shipTimer;
+    private float timeSinceShip;
+    private bool isScrewed;
+    private readonly List<GameObject> droppedEnemies = new List<GameObject>();
+    // Så länge är ett skepp i vägen för nästa vid avsläppningen
+    private const float MinShipGap = 6f;
+
+    void Awake()
+    {
+        // Listan fylls på under spelet. Ligger något annat kvar i den spawnas inget skepp
+        DropshipsSpawned.Clear();
+
+        // Skepp som står i scenen är bara mallar, de som flyger in är kopior av dem
+        if (SpawnDropship == null) return;
+        foreach (GameObject ship in SpawnDropship)
+        {
+            if (ship != null && ship.scene.IsValid()) ship.SetActive(false);
+        }
+    }
+
+    void OnEnable() { DropshipPassenger.Launched += OnEnemyDropped; }
+    void OnDisable() { DropshipPassenger.Launched -= OnEnemyDropped; }
+    void OnEnemyDropped(GameObject enemy) { droppedEnemies.Add(enemy); }
+
     void Start()
     {
-        startTime = TimeSpawnShip;
+        shipTimer = TimeSpawnShip;
         StartTimeEnemies = TimeSpawnEnemie;
 
         if (sound == null)
@@ -44,16 +75,17 @@ public class SpawnTime : MonoBehaviour
         // Rensa bort förstörda objekt ur listorna
         DropshipsSpawned.RemoveAll(ship => ship == null);
         EnemiesSpawned.RemoveAll(enemy => enemy == null);
+        droppedEnemies.RemoveAll(enemy => enemy == null);
 
-        // Timer för Dropships
-        if (DropshipsSpawned.Count == 0)
+        // Samma skepp kommer om och om igen tills nästa skruv är skruvad
+        shipTimer -= Time.deltaTime;
+        timeSinceShip += Time.deltaTime;
+        bool room = isScrewed || droppedEnemies.Count < MaxDroppedEnemies;
+        if (shipTimer <= 0f && room)
         {
-            TimeSpawnShip -= Time.deltaTime;
-            if (TimeSpawnShip < 0)
-            {
-                TimeSpawnShip = startTime;
-                Spawn();
-            }
+            shipTimer = TimeSpawnShip;
+            isScrewed = false;
+            Spawn();
         }
 
         // Timer för Enemie Spawns
@@ -70,78 +102,84 @@ public class SpawnTime : MonoBehaviour
 
     public void RangerTalk()
     {
-        if (MissionSound != null && SpawnInt < MissionSound.Length)
+        if (sound != null && MissionSound != null && SpawnInt < MissionSound.Length)
         {
             sound.clip = MissionSound[SpawnInt];
             sound.Play();
         }
 
+        // Nästa skepp i listan flyger in direkt, men inte rakt in i det förra
         SpawnInt++;
+        isScrewed = true;
+        shipTimer = Mathf.Max(0f, MinShipGap - timeSinceShip);
     }
 
     void Spawn()
     {
-        // Säkerhetskontroll för array-gränser
-        if (SpawnDropship == null || SpawnDropship.Length == 0 || SpawnInt >= SpawnDropship.Length)
-        {
-            Debug.LogWarning($"[SpawnTime] SpawnInt ({SpawnInt}) är utanför index för SpawnDropship!");
-            return;
-        }
+        // Slut på listan: alla skruvar är skruvade och inga fler skepp kommer
+        if (SpawnDropship == null || SpawnInt >= SpawnDropship.Length || SpawnDropship[SpawnInt] == null) return;
 
-        // Hämta aktiv Spline om den finns i listan
-        SplineContainer activeSpline = null;
-        if (DropshipSplines != null && DropshipSplines.Length > 0)
-        {
-            // Finns det fler vågor än splines används den sista splinen igen
-            activeSpline = DropshipSplines[Mathf.Min(SpawnInt, DropshipSplines.Length - 1)];
-        }
-
-        Vector3 spawnPos = transform.position;
-        Quaternion spawnRot = Quaternion.identity;
-        bool validSpawnFound = false;
-
-        if (activeSpline != null)
-        {
-            // Startposition från Spline (SplineContainer svarar redan i World Space)
-            spawnPos = (Vector3)activeSpline.EvaluatePosition(0f);
-            Vector3 worldTangent = (Vector3)activeSpline.EvaluateTangent(0f);
-
-            spawnRot = (worldTangent != Vector3.zero) ? Quaternion.LookRotation(worldTangent) : activeSpline.transform.rotation;
-            validSpawnFound = true;
-        }
-        else if (SpawnPoint != null && SpawnPoint.Length > SpawnInt && SpawnPoint[SpawnInt] != null)
-        {
-            // Fallback till SpawnPoint om ingen Spline finns
-            spawnPos = SpawnPoint[SpawnInt].position;
-            spawnRot = SpawnPoint[SpawnInt].rotation;
-            validSpawnFound = true;
-        }
-
-        if (!validSpawnFound)
+        // Finns det fler vågor än splines eller punkter används den sista igen
+        SplineContainer activeSpline = Last(DropshipSplines);
+        Transform point = Last(SpawnPoint);
+        if (activeSpline == null && point == null)
         {
             Debug.LogError($"[SpawnTime] Varken Spline eller SpawnPoint finns inställd för index {SpawnInt}!");
             return;
         }
 
-        // Instansiera skeppet
+        Vector3 spawnPos = point != null ? point.position : activeSpline.transform.position;
+        Quaternion spawnRot = point != null ? point.rotation : activeSpline.transform.rotation;
         GameObject sp = Instantiate(SpawnDropship[SpawnInt], spawnPos, spawnRot);
+        sp.SetActive(true);
 
-        // Skicka med splinen till skeppsskriptet
-        if (activeSpline != null && sp.TryGetComponent<SmoothDropshipSpline>(out var splineScript))
-        {
-            splineScript.InitSpline(activeSpline);
-        }
-        else if (activeSpline != null && sp.TryGetComponent<SmoothDropship>(out var pointScript) && pointScript.dropPoint == null)
+        SmoothDropshipSpline splineScript = sp.GetComponent<SmoothDropshipSpline>();
+        SmoothDropship pointScript = sp.GetComponent<SmoothDropship>();
+
+        if (splineScript == null && activeSpline != null && pointScript != null && pointScript.dropPoint == null)
         {
             // Den äldre sorten kan inte veta sin Drop Point när den skapas här, så den får följa splinen i stället
             pointScript.enabled = false;
             splineScript = sp.AddComponent<SmoothDropshipSpline>();
             splineScript.enemyPrefabs = pointScript.enemyPrefabs;
             splineScript.spawnPoint = pointScript.spawnPoint;
-            splineScript.InitSpline(activeSpline);
         }
 
+        if (splineScript != null)
+        {
+            splineScript.enemyPrefabs = Crew(splineScript.enemyPrefabs, sp);
+            if (activeSpline != null)
+            {
+                splineScript.dropPointTime = DropPointTime;
+                splineScript.InitSpline(activeSpline);
+            }
+        }
+        else if (pointScript != null)
+        {
+            pointScript.enemyPrefabs = Crew(pointScript.enemyPrefabs, sp);
+        }
+
+        timeSinceShip = 0f;
         DropshipsSpawned.Add(sp);
+    }
+
+    T Last<T>(T[] list) where T : Component
+    {
+        return list != null && list.Length > 0 ? list[Mathf.Min(SpawnInt, list.Length - 1)] : null;
+    }
+
+    // Skeppet får exakt EnemiesPerShip fiender. Har det färre i sin lista upprepas de
+    GameObject[] Crew(GameObject[] enemies, GameObject ship)
+    {
+        if (enemies == null || enemies.Length == 0)
+        {
+            Debug.LogWarning($"[SpawnTime] {ship.name} har inga fiender i Enemy Prefabs");
+            return new GameObject[0];
+        }
+
+        GameObject[] crew = new GameObject[EnemiesPerShip];
+        for (int i = 0; i < crew.Length; i++) crew[i] = enemies[i % enemies.Length];
+        return crew;
     }
 
     void SpawnEnemies()

@@ -314,7 +314,7 @@ public class ScrewMission : MonoBehaviour
         isScrowed = true;
         if (scrowPoint != null) screw.position = scrowPoint.position;
 
-       turretScrow.OpenScrow();
+       if (turretScrow != null) turretScrow.OpenScrow();
 
         UpdateScrewColor(1f);
 
@@ -364,7 +364,7 @@ public class ScrewMission : MonoBehaviour
         {
             enabled = false;
             
-            EnemiesMission.instance.ScrewMission_.Remove(GetComponent<ScrewMission>());
+            if (EnemiesMission.instance != null) EnemiesMission.instance.ScrewMission_.Remove(GetComponent<ScrewMission>());
             
         }
     }

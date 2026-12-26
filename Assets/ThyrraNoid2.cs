@@ -53,6 +53,7 @@ public class ThyrraNoid2 : MonoBehaviour
 
             if (distances < minDistanceFromFirstEnemy)
             {
+                if (enemy.TryGetComponent(out DropshipReaction _)) continue; // Skeppen ska inte knuffas
                 Vector3 direction = (enemy.transform.position - transform.position).normalized;
                 Vector3 newPosition = transform.position + direction * minDistanceFromFirstEnemy;
                 enemy.transform.position = newPosition;
