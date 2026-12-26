@@ -1,31 +1,35 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
+﻿using UnityEngine;
 using Cinemachine;
 
+/// <summary>
+/// Sitter på "Target", punkten som FreeLook-kameran följer. Den följer spelaren direkt i sidled/framåt,
+/// men håller höjden under vanliga hopp så att kameran inte guppar upp och ner.
+/// Kameran ändrar höjd när spelaren landar högre upp, faller under avhoppshöjden eller hoppar högre än jumpDeadZone.
+/// </summary>
+[DefaultExecutionOrder(-50)] // Måste flyttas före CinemachineBrain i LateUpdate
 public class CameraFreeLokController : MonoBehaviour
 {
-    public Transform player;            // Spelarens transform
-    public LayerMask groundLayer;       // Lager för marken
-    public float ySmoothSpeed = 5f;     // Hastighet för Y-övergång på marken
-
-    private bool isGrounded = true;
-    private float targetY;              // Mål-Y-position
-    private Vector3 targetPosition;     // Fullständig målposition
-    private Rigidbody playerRb;
-   
-    private bool wasFalling = false;
+    public Transform player;
     public RatchetController playerController;
-   
 
-    private float lastPlayerY; // Håller koll på spelarens Y-position från föregående frame
-    private bool wasJumping = false; // Håller koll på om spelaren hoppade tidigare
+    [Tooltip("Hur mjukt kameran går till ny höjd (landning, trappor, backar)")]
+    public float ySmoothSpeed = 5f;
+    [Tooltip("Hur snabbt kameran följer nedåt när spelaren faller")]
+    public float fallSmoothSpeed = 15f;
+    [Tooltip("Så högt kan spelaren hoppa innan kameran börjar följa med uppåt. Ett vanligt hopp är ca 1.6")]
+    public float jumpDeadZone = 2f;
+    [Tooltip("Större höjdskillnad än så räknas som teleport och kameran flyttas direkt")]
+    public float snapDistance = 10f;
+
+    private float heldY;    // Höjden kameran ska till
+    private float currentY; // Höjden kameran har nu
 
     void Start()
     {
         if (player == null)
         {
             Debug.LogError("Player Transform inte satt i CameraTarget!");
+            enabled = false;
             return;
         }
 
@@ -33,63 +37,40 @@ public class CameraFreeLokController : MonoBehaviour
         if (playerController == null)
         {
             Debug.LogError("Ingen RatchetController hittades på spelaren!");
+            enabled = false;
+            return;
         }
 
-        targetY = transform.position.y;
-        targetPosition = new Vector3(player.position.x, targetY, player.position.z);
+        // I flera scener följer kameran spelaren (eller en del av modellen) direkt och skulle då ändå guppa med i hoppen
+        CinemachineFreeLook cam = playerController.cine;
+        if (cam != null)
+        {
+            if (cam.Follow != null && cam.Follow.IsChildOf(player)) cam.Follow = transform;
+            if (cam.LookAt != null && cam.LookAt.IsChildOf(player)) cam.LookAt = transform;
+        }
 
-        lastPlayerY = player.position.y; // Spara startvärdet
+        heldY = currentY = player.position.y;
+        transform.position = player.position;
     }
 
     void LateUpdate()
     {
-        if (player == null || playerController == null) return;
+        float playerY = player.position.y;
 
-        CheckGroundStatus();
+        // Hopp och fall: höjden ändras bara när spelaren lämnar zonen heldY till heldY + jumpDeadZone
+        bool airborne = !playerController.IsGrounded && !playerController.isClimbing && playerController.gravity;
+        heldY = airborne ? Mathf.Clamp(heldY, playerY - jumpDeadZone, playerY) : playerY;
 
-        bool isJumping = playerController.IsJump;
-        bool isGlide = playerController.ISHelikopter;
-        // Kolla om vi faller med en liten säkerhetsmarginal
-        bool isFalling = player.position.y < (lastPlayerY - 0.001f);
-
-        if (isGrounded) wasJumping = false;
-        if (isJumping) wasJumping = true;
-
-        // Logiken för när kameran SKA följa med i höjdled
-        if (isGrounded || isGlide || (!wasJumping && isFalling))
+        if (Mathf.Abs(heldY - currentY) > snapDistance)
         {
-            // Vi använder en mjuk övergång till spelarens höjd
-            targetY = Mathf.Lerp(targetY, player.position.y, Time.deltaTime * ySmoothSpeed);
+            currentY = heldY;
         }
-        else if(RatchetController.RatchetController_.isClimbing)
+        else
         {
-            targetY = Mathf.Lerp(targetY, player.position.y, Time.deltaTime * ySmoothSpeed);
+            float speed = airborne && heldY < currentY ? fallSmoothSpeed : ySmoothSpeed;
+            currentY = Mathf.Lerp(currentY, heldY, 1f - Mathf.Exp(-speed * Time.deltaTime));
         }
-            // Om vi hoppar (wasJumping == true) rör vi inte targetY, 
-            // så kameran stannar på den höjd vi startade hoppet från.
 
-            transform.position = new Vector3(player.position.x, targetY, player.position.z);
-        lastPlayerY = player.position.y;
-    }
-
-
-
-
-
-
-
-
-    void CheckGroundStatus()
-    {
-        // Raycast neråt från spelaren för att kolla om den är på marken
-        isGrounded= Physics.Raycast(
-            player.position + Vector3.up * 0.1f, // Starta lite ovanför för att undvika kollision med spelarens egen collider
-            Vector3.down,
-            0.2f,                        // Kontrollera kort avstånd neråt
-            groundLayer
-        );
-
-        // Debug ray för att se i editorn
-        Debug.DrawRay(player.position + Vector3.up * 0.1f, Vector3.down * 0.2f, Color.red);
+        transform.position = new Vector3(player.position.x, currentY, player.position.z);
     }
 }

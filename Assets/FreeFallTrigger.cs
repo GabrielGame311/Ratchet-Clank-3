@@ -13,6 +13,7 @@ public class FreeFallTrigger : MonoBehaviour
     public GameObject EnemiesActive;
     public static FreeFallTrigger freefallTrigger;
     bool ISplaying = true;
+    float normalGravity;
 
     private void Start()
     {
@@ -70,8 +71,10 @@ public class FreeFallTrigger : MonoBehaviour
 
             freefall.Freefall.ItsFalling = true;
            
-            player.GetComponentInChildren<RatchetController>()._directionY = 0;
-            player.GetComponentInChildren<RatchetController>().Gravity = 0;
+            RatchetController ratchet = player.GetComponentInChildren<RatchetController>();
+            if (ratchet.Gravity > 0) normalGravity = ratchet.Gravity;
+            ratchet._directionY = 0;
+            ratchet.Gravity = 0;
             //player.GetComponent<Animator>().applyRootMotion = true;
         }
         else if (other.tag == "Ranger")
@@ -106,7 +109,7 @@ public class FreeFallTrigger : MonoBehaviour
                 
             freefall.Freefall.ItsFalling = false;
             
-            player.GetComponentInChildren<RatchetController>().Gravity = 9;
+            if (normalGravity > 0) player.GetComponentInChildren<RatchetController>().Gravity = normalGravity;
             EnemiesActive.SetActive(true);
             Destroy(gameObject, 2);
            

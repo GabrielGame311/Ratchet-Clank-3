@@ -1042,9 +1042,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Cinemachine::Cinemachine.CinemachineOrbitalTransposer
   m_BindingMode: 5
   m_FollowOffset: {x: 0, y: 2, z: -7}
-  m_XDamping: 1
-  m_YDamping: 1
-  m_ZDamping: 1
+  m_XDamping: 0.2
+  m_YDamping: 0.3
+  m_ZDamping: 0.2
   m_AngularDampingMode: 0
   m_PitchDamping: 0
   m_YawDamping: 0
@@ -1101,9 +1101,9 @@ MonoBehaviour:
   m_HorizontalDamping: 0
   m_VerticalDamping: 0
   m_ScreenX: 0.5
-  m_ScreenY: 0.7
+  m_ScreenY: 0.675
   m_DeadZoneWidth: 0
-  m_DeadZoneHeight: 0.2
+  m_DeadZoneHeight: 0.05
   m_SoftZoneWidth: 0.8
   m_SoftZoneHeight: 0.8
   m_BiasX: 0
@@ -23720,11 +23720,11 @@ MonoBehaviour:
   m_StreamingVersion: 20170927
   m_Priority: 10
   m_StandbyUpdate: 2
-  m_LookAt: {fileID: 6826329526788457822}
-  m_Follow: {fileID: 6826329526788457822}
+  m_LookAt: {fileID: 5543905690368155317}
+  m_Follow: {fileID: 5543905690368155317}
   m_CommonLens: 1
   m_Lens:
-    FieldOfView: 40
+    FieldOfView: 60
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -23796,12 +23796,12 @@ MonoBehaviour:
   m_BindingMode: 5
   m_SplineCurvature: 0
   m_Orbits:
-  - m_Height: 4
-    m_Radius: -7
-  - m_Height: 2
-    m_Radius: -7
-  - m_Height: 0
-    m_Radius: -7
+  - m_Height: 5
+    m_Radius: -3.5
+  - m_Height: 3
+    m_Radius: -4.7
+  - m_Height: 0.6
+    m_Radius: -4.7
   m_LegacyHeadingBias: 3.4028235e+38
   m_Rigs:
   - {fileID: 2621312662187867334}
@@ -26346,9 +26346,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Cinemachine::Cinemachine.CinemachineOrbitalTransposer
   m_BindingMode: 5
   m_FollowOffset: {x: 0, y: 2, z: -7}
-  m_XDamping: 1
-  m_YDamping: 1
-  m_ZDamping: 1
+  m_XDamping: 0.2
+  m_YDamping: 0.3
+  m_ZDamping: 0.2
   m_AngularDampingMode: 0
   m_PitchDamping: 0
   m_YawDamping: 0
@@ -26405,9 +26405,9 @@ MonoBehaviour:
   m_HorizontalDamping: 0
   m_VerticalDamping: 0
   m_ScreenX: 0.5
-  m_ScreenY: 0.7
+  m_ScreenY: 0.675
   m_DeadZoneWidth: 0
-  m_DeadZoneHeight: 0.2
+  m_DeadZoneHeight: 0.05
   m_SoftZoneWidth: 0.8
   m_SoftZoneHeight: 0.8
   m_BiasX: 0
@@ -27567,24 +27567,24 @@ MonoBehaviour:
   MyCam: {fileID: 6826329527935379791}
   Speed: 7
   MyController: {fileID: 6826329526788457817}
-  Gravity: 9
+  Gravity: 32
   _directionY: 0
   anime: {fileID: 8775588196781613271}
   Boots: 0
   bootsspeed: 15
   particle_boot: {fileID: 2501127056451927050}
-  JumpSpeed: 4.5
+  JumpSpeed: 10.2
   gravity: 1
   ISHelikopter: 0
   isGliding: 0
   FlySpeed: 1.5
   doublejump: 0
-  doublejumpMultiple: 1.2
+  doublejumpMultiple: 1
   cameraTransform: {fileID: 6826329527935379789}
   CanMove: 1
   StartJump: 0
   glideDescentSpeed: 1.5
-  glideSmoothness: 2
+  glideSmoothness: 8
   lastClickTime: 0
   isClimbing: 0
   climbCooldown: 0
@@ -28092,7 +28092,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6826329527935379794}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c18cbcc8781e07941b06ae5a6e9d3439, type: 3}
   m_Name: 
@@ -36448,9 +36448,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Cinemachine::Cinemachine.CinemachineOrbitalTransposer
   m_BindingMode: 5
   m_FollowOffset: {x: 0, y: 2, z: -7}
-  m_XDamping: 1
-  m_YDamping: 2
-  m_ZDamping: 1
+  m_XDamping: 0.2
+  m_YDamping: 0.3
+  m_ZDamping: 0.2
   m_AngularDampingMode: 0
   m_PitchDamping: 0
   m_YawDamping: 0
@@ -36507,9 +36507,9 @@ MonoBehaviour:
   m_HorizontalDamping: 0
   m_VerticalDamping: 0
   m_ScreenX: 0.5
-  m_ScreenY: 0.7
+  m_ScreenY: 0.675
   m_DeadZoneWidth: 0
-  m_DeadZoneHeight: 0.2
+  m_DeadZoneHeight: 0.05
   m_SoftZoneWidth: 0.8
   m_SoftZoneHeight: 0.8
   m_BiasX: 0

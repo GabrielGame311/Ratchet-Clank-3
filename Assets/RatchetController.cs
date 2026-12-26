@@ -1,329 +1,469 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Cinemachine;
 
+/// <summary>
+/// Ratchets rÃ¶relse: spring, hopp, dubbelhopp, hÃ¶gt hopp, lÃ¥nghopp, helikopterglid, klÃ¤ttring och Charge Boots.
+/// All fÃ¶rflyttning samlas till ETT Move()-anrop per bildruta, annars blir CharacterController.isGrounded opÃ¥litlig.
+/// </summary>
 public class RatchetController : MonoBehaviour
 {
-    // --- VARIABLER SOM DINA ANDRA SKRIPT KRÄVER (FIXAR ERRORS) ---
-    public bool IsJump = false;
-    public bool collision = false;
-    public bool isSwimming = false; // Krävs av Swiming.cs
-    public CinemachineFreeLook cine; // Krävs av IOSController.cs
-    public void RatchetJump() { _directionY = JumpSpeed; isGliding = true; } // Krävs av IOSController.cs
-
-    // --- ORIGINAL-VARIABLER ---
-    public bool Ground = false;
     public static RatchetController RatchetController_;
-    public Camera MyCam;
-    public float Speed = 5f;
+
+    [Header("Referenser")]
     public CharacterController MyController;
-    public float Gravity;
-    public float _directionY;
     public Animator anime;
-    public bool Boots;
-    public float bootsspeed;
-    public GameObject particle_boot;
-    public float JumpSpeed;
-    public bool gravity = true;
-    public bool ISHelikopter = false;
-    public bool isGliding = false;
-    public float FlySpeed;
-    public bool doublejump = false;
-    public float doublejumpMultiple = 0.5f;
-    public PlayerControlls controls;
+    public Camera MyCam;
     public Transform cameraTransform;
-    private float x, z;
-    public bool CanMove = true;
-    public bool StartJump = false;
+    public CinemachineFreeLook cine; // AnvÃ¤nds av IOSController.cs
+    public GameObject particle_boot;
+    public PlayerControlls controls;
+
+    [Header("Spring")]
+    public float Speed = 7f;
+    public float groundAcceleration = 70f;
+    public float airAcceleration = 40f;
+    [Tooltip("Hur snabbt Ratchet vÃ¤nder sig mot styrriktningen")]
+    public float turnSpeed = 16f;
+
+    [Header("Hopp")]
+    public float Gravity = 32f;
+    public float JumpSpeed = 10.2f;
+    [Tooltip("Dubbelhoppets kraft = JumpSpeed * detta vÃ¤rde")]
+    public float doublejumpMultiple = 1f;
+    [Tooltip("Extra gravitation nÃ¤r man slÃ¤pper hoppknappen tidigt (kort tryck = lÃ¥gt hopp)")]
+    public float jumpCutGravityMultiplier = 1.35f;
+    [Tooltip("SÃ¥ lÃ¤nge efter en kant kan man fortfarande hoppa")]
+    public float coyoteTime = 0.12f;
+    [Tooltip("SÃ¥ tidigt fÃ¶re landning registreras ett hopptryck")]
+    public float jumpBufferTime = 0.12f;
+    public float maxFallSpeed = 8.5f;
+
+    [Header("Specialhopp (hÃ¥ll crouch + hopp)")]
+    public KeyCode crouchKey = KeyCode.C;
+    [Tooltip("Crouch + hopp stillastÃ¥ende")]
+    public float highJumpMultiple = 1.35f;
+    [Tooltip("Crouch + hopp i fart")]
+    public float longJumpSpeed = 11f;
+    public float longJumpHeightMultiple = 0.9f;
+
+    [Header("Helikopter (hÃ¥ll hopp i luften)")]
     public float glideDescentSpeed = 1.5f;
-    public float glideSmoothness = 2.0f;
-    public float lastClickTime;
-    [Header("Climbing Settings")]
-    public bool isClimbing = false;
-    public float climbCooldown = 0f;
+    public float glideSmoothness = 8f;
+
+    [Header("Charge Boots")]
+    public float bootsspeed = 15f;
+    public float bootsDuration = 2f;
+
+    [Header("KlÃ¤ttring")]
     public float climbHorizontalSpeed = 3f;
 
+    [Header("Status (lÃ¤ses/skrivs av andra skript)")]
+    public bool CanMove = true;
+    public bool gravity = true;
+    public bool isSwimming = false;   // Swiming.cs
+    public bool collision = false;    // Gliding.cs
+    public bool Ground = false;       // YellowTransfer.cs
+    public bool IsJump = false;       // Kameraskripten
+    public bool ISHelikopter = false; // Kameraskripten
+    public bool isGliding = false;    // Trappa.cs
+    public bool isClimbing = false;   // Trappa.cs
+    public float climbCooldown = 0f;  // Trappa.cs
+    public bool doublejump = false;   // true = dubbelhoppet Ã¤r fortfarande oanvÃ¤nt
+    public bool Boots = false;
+    public float lastClickTime;       // Tid kvar pÃ¥ Charge Boots
+    public float _directionY;         // Vertikal hastighet
 
-    //JUMP
+    const float GroundStickSpeed = 2f;
+    const float FallAnimDelay = 0.1f;
+    const float DoubleJumpAnimTime = 0.5f;
+    const float JumpAnimAirTime = 0.6f;   // SÃ¥ lÃ¤nge rÃ¤cker hoppanimationens luftdel
+    const float MinLandingAirTime = 0.15f;
+    const float GlideStartSpeed = 3f;     // Annars fÃ¤lls helikoptern ut pÃ¥ toppen av varje hopp man hÃ¥ller in
 
-    float JumpHorizontalSpeed;
-    bool IsJumping = false;
-    float ySpeed;
-    float jumpButtonGracePeriod;
-    float? lastGroundedTime;
-    float? jumpButtonPressedTime;
+    // Klippen bÃ¶rjar med stillastÃ¥ende rutor, de hoppas Ã¶ver sÃ¥ att animationen fÃ¶ljer knapptryck och landning
+    const float JumpAnimStart = 0.12f;
+    const float DoubleJumpAnimStart = 0.08f;
+    const float LandAnimStart = 0.2f;
+
+    static readonly int JumpState = Animator.StringToHash("Jump1");
+    static readonly int DoubleJumpState = Animator.StringToHash("DuobleJump");
+    static readonly int FallState = Animator.StringToHash("Fall");
+    static readonly int FlyState = Animator.StringToHash("FlyingAnime");
+    static readonly int LandState = Animator.StringToHash("JumpLandex");
+    static readonly int RunState = Animator.StringToHash("Run");
+    static readonly int RunGunState = Animator.StringToHash("RunGun 0");
+    static readonly int BootsState = Animator.StringToHash("SpeedBots");
+
+    Vector3 moveInput;       // Styrriktning i vÃ¤rlden, lÃ¤ngd 0-1
+    float climbInput;
+    bool jumpPressed, jumpHeld, crouchHeld;
+    bool externalJumpRequest;
+
+    Vector3 planarVelocity;
+    bool grounded;
+    public bool IsGrounded => grounded; // CameraFreeLokController.cs
+    bool canCutJump;
+    bool isLongJump;
+    float coyoteTimer;
+    float jumpBufferTimer;
+    float airTime;
+    float doubleJumpAnimTimer;
+    bool fallAnimPlayed;
     float orginalStepOffset;
+
+    private void Awake()
+    {
+        controls = new PlayerControlls();
+        MyController = GetComponent<CharacterController>();
+        orginalStepOffset = MyController.stepOffset;
+    }
+
+    private void OnEnable() { controls.PlaystationControlls.Enable(); }
+
+    private void OnDisable()
+    {
+        controls.PlaystationControlls.Disable();
+        planarVelocity = Vector3.zero;
+    }
 
     void Start()
     {
-        if (!cameraTransform) cameraTransform = Camera.main.transform;
         RatchetController_ = this;
-        MyController = GetComponent<CharacterController>();
+        if (!cameraTransform) cameraTransform = Camera.main.transform;
+        if (cine == null) cine = FindFirstObjectByType<CinemachineFreeLook>();
         Cursor.lockState = CursorLockMode.Locked;
-        
-        // Försök hitta Cinemachine automatiskt om den inte är satt i inspektorn
-        if (cine == null) cine = GameObject.FindObjectOfType<CinemachineFreeLook>();
     }
 
-    private void Awake() { controls = new PlayerControlls(); }
-    private void OnEnable() { controls.PlaystationControlls.Enable(); }
-    private void OnDisable() { controls.PlaystationControlls.Disable(); }
+    // --- ANROPAS AV ANDRA SKRIPT ---
 
-    public void Jump(float Speed) { _directionY = Speed; }
+    /// <summary>Studsar upp Ratchet med given fart (t.ex. Lava.cs).</summary>
+    public void Jump(float speed) { Launch(speed, false); }
+
+    /// <summary>Hoppknappen pÃ¥ mobil (IOSController.cs). Samma regler som vanligt hopp.</summary>
+    public void RatchetJump() { externalJumpRequest = true; }
+
+    // Kopplas frÃ¥n PlayerInput i inspektorn, rÃ¶relsen lÃ¤ses i ReadInput()
+    public void moves(InputAction.CallbackContext cn) { }
+    public void DoubleJump(InputAction.CallbackContext n) { }
 
     private void Update()
     {
         if (anime == null) anime = GameObject.FindGameObjectWithTag("Ratchet").GetComponent<Animator>();
-        if (isGliding) Glide();
         if (climbCooldown > 0) climbCooldown -= Time.deltaTime;
 
-        if (CanMove)
+        if (!CanMove || !MyController.enabled)
         {
-
-
-           
-
-            // Input hantering
-            x = Input.GetAxisRaw("Horizontal");
-            z = Input.GetAxisRaw("Vertical");
-            Vector3 moveInput = new Vector3(x, 0, z).normalized;
-
-            
-            if (isClimbing)
-            {
-                HandleClimbingMovement();
-            }
-            else
-            {
-                anime.SetBool("IsHanging", false);
-                anime.SetFloat("ClimbSpeed", 0);
-                ApplyMovementAndGravity(moveInput);
-            }
-
-            // Hopp-indata (använder även IsJump för att synka med dina andra skript)
-
-           
-
-
-            MyController.Move(new Vector3(0, _directionY, 0) * Time.deltaTime);
-            HandleBoots();
-            HandleHelicopter();
-            HandleStandardJump();
-
-            if (MyController.isGrounded)
-            {
-                lastGroundedTime = Time.time;
-                MyController.stepOffset = orginalStepOffset;
-                CanMove = true;
-                // Sätt bools för markläge
-                anime.SetBool("IsGrounded", true);
-                anime.SetBool("IsJumping", false);
-                anime.SetBool("IsFalling", false);
-            }
-            else
-            {
-                MyController.stepOffset = 0;
-                anime.SetBool("IsGrounded", false);
-
-                // Om karaktären rör sig nedåt i luften faller den
-                if (_directionY < -1f)
-                {
-                    anime.SetBool("IsJumping", false);
-                    anime.SetBool("IsFalling", true);
-                    anime.SetBool("IsDoubleJump", false);
-                }
-            }
-        }
-    }
-
-
-    
-    void HandleClimbingMovement()
-    {
-        _directionY = 0;
-        anime.SetBool("IsHanging", true);
-
-        // 1. Hoppa av
-        if (Input.GetKeyDown(KeyCode.Space))
-        {
-            isClimbing = false;
-            climbCooldown = 0.3f;
-            _directionY = JumpSpeed;
-            anime.SetBool("IsJumping", true);
+            planarVelocity = Vector3.zero;
+            jumpBufferTimer = 0f;
+            externalJumpRequest = false;
             return;
         }
 
-        // 2. Rörelse och Animation
-        anime.SetFloat("ClimbSpeed", x); // Uppdaterar din Blend Tree (Left/Idle/Right)
+        ReadInput();
 
-        if (Mathf.Abs(x) > 0.1f)
+        if (isClimbing)
         {
-            float moveX = x * climbHorizontalSpeed * Time.deltaTime;
-
-            // VIKTIG ÄNDRING: Vi flyttar upp strålen (Vector3.up * 1f) 
-            // och kollar lite längre framför spelaren.
-            Vector3 rayOrigin = transform.position + Vector3.up * 1.2f + (transform.right * x * 0.2f);
-
-            // Rita ut strålen i Scene-vyn så du kan se om den träffar (Syns bara när du spelar)
-            Debug.DrawRay(rayOrigin, transform.forward * 1.5f, Color.red);
-
-            if (Physics.Raycast(rayOrigin, transform.forward, out RaycastHit hit, 1.5f))
-            {
-                if (hit.collider.CompareTag("Trappa"))
-                {
-                    // Om strålen träffar en trappa, tillåt förflyttning
-                    MyController.Move(transform.right * moveX);
-                }
-            }
+            HandleClimbingMovement();
         }
+        else
+        {
+            anime.SetBool("IsHanging", false);
+            anime.SetFloat("ClimbSpeed", 0);
+
+            UpdateGroundState();
+            HandleBoots();
+            HandleJump();
+            HandleHelicopter();
+            Move();
+        }
+
+        UpdateBootsEffects();
+        UpdateAnimator();
     }
 
-    void HandleStandardJump()
+    void ReadInput()
     {
+        Vector2 stick = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
 
-        if (Input.GetKeyDown(KeyCode.Space) && !isClimbing)
-        {
-            if (MyController.isGrounded || (lastGroundedTime != null && Time.time - lastGroundedTime.Value <= jumpButtonGracePeriod))
-            {
-                IsJump = true;
-                _directionY = JumpSpeed;
-                anime.SetBool("IsJumping", true);
-                anime.SetBool("IsDoubleJump", false);
-                // anime.SetBool("IsFalling", false);
-                jumpButtonPressedTime = Time.time;
+        if (stick.sqrMagnitude < 0.01f)
+            stick = controls.PlaystationControlls.Movment.ReadValue<Vector2>();
 
-                doublejump = true;
-                MyController.Move(Vector3.up * 0.1f);
-            }
-            else if (doublejump)
-            {
-                _directionY = JumpSpeed * doublejumpMultiple;
-                // anime.SetTrigger("DoubleJump");
-                anime.SetBool("IsDoubleJump", true);
-                // anime.SetBool("IsJumping", true);
-                // anime.SetBool("IsFalling", false);
-                doublejump = false;
-            }
-        }
-        ySpeed = _directionY;
+        IOSController ios = IOSController.IosController_;
+        if (stick.sqrMagnitude < 0.01f && ios != null && ios.JoyStick_ != null)
+            stick = new Vector2(ios.JoyStick_.Horizontal, ios.JoyStick_.Vertical);
 
+        if (stick.sqrMagnitude < 0.01f) stick = Vector2.zero;
+        climbInput = stick.x;
 
+        Quaternion cameraYaw = Quaternion.Euler(0, cameraTransform.eulerAngles.y, 0);
+        moveInput = cameraYaw * Vector3.ClampMagnitude(new Vector3(stick.x, 0, stick.y), 1f);
+
+        InputAction padJump = controls.PlaystationControlls.Jump;
+        jumpPressed = Input.GetKeyDown(KeyCode.Space) || padJump.WasPressedThisFrame() || externalJumpRequest;
+        jumpHeld = Input.GetKey(KeyCode.Space) || padJump.IsPressed();
+        crouchHeld = Input.GetKey(crouchKey) || controls.PlaystationControlls.Crouch.IsPressed();
     }
 
-    void ApplyMovementAndGravity(Vector3 moveInput)
+    void UpdateGroundState()
     {
-        if (gravity && !MyController.isGrounded) _directionY -= Gravity * Time.deltaTime;
-        else if (MyController.isGrounded) { _directionY = -2f; isGliding = false; doublejump = false; IsJump = false; }
-
-        if (moveInput.magnitude >= 0.1f)
+        if (grounded && _directionY <= 0f)
         {
-            float tAngle = Mathf.Atan2(moveInput.x, moveInput.z) * Mathf.Rad2Deg + cameraTransform.eulerAngles.y;
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, tAngle, 0), 10f * Time.deltaTime);
-            MyController.Move(transform.forward * Speed * Time.deltaTime);
-            anime.SetBool("Run", true);
+            coyoteTimer = coyoteTime;
+            doublejump = true;
+            IsJump = false;
+            isLongJump = false;
+            canCutJump = false;
         }
-        else anime.SetBool("Run", false);
+        else
+        {
+            coyoteTimer -= Time.deltaTime;
+        }
     }
 
-    private void Glide() { if (MyCam != null) MyController.Move(MyCam.transform.forward * FlySpeed * Time.deltaTime); }
+    // --- HOPP ---
+
+    void HandleJump()
+    {
+        if (jumpPressed) jumpBufferTimer = jumpBufferTime;
+        else jumpBufferTimer -= Time.deltaTime;
+
+        // Mobilknappen kan inte hÃ¥llas in, sÃ¥ dess hopp ska inte kapas
+        bool cuttable = !externalJumpRequest;
+        externalJumpRequest = false;
+
+        // Gravity = 0 betyder att FreeFallTrigger styr spelaren
+        if (Gravity <= 0f || jumpBufferTimer <= 0f) return;
+
+        if (coyoteTimer > 0f)
+        {
+            GroundJump(cuttable);
+        }
+        else if (doublejump && jumpPressed)
+        {
+            doublejump = false;
+            Launch(JumpSpeed * doublejumpMultiple, cuttable);
+
+            // Dubbelhoppet kan byta riktning direkt
+            if (moveInput != Vector3.zero) planarVelocity = moveInput * planarVelocity.magnitude;
+
+            doubleJumpAnimTimer = DoubleJumpAnimTime;
+            PlayState(DoubleJumpState, 0.05f, DoubleJumpAnimStart);
+        }
+    }
+
+    void GroundJump(bool cuttable)
+    {
+        if (crouchHeld && moveInput != Vector3.zero)
+        {
+            Vector3 direction = moveInput.normalized;
+            transform.rotation = Quaternion.LookRotation(direction);
+            planarVelocity = direction * Mathf.Max(longJumpSpeed, planarVelocity.magnitude);
+            Launch(JumpSpeed * longJumpHeightMultiple, false);
+            isLongJump = true;
+            doublejump = false;
+        }
+        else if (crouchHeld)
+        {
+            Launch(JumpSpeed * highJumpMultiple, false);
+            doublejump = false;
+        }
+        else
+        {
+            Launch(JumpSpeed, cuttable);
+        }
+
+        PlayState(JumpState, 0.05f, JumpAnimStart);
+    }
+
+    void Launch(float speed, bool cuttable)
+    {
+        _directionY = speed;
+        canCutJump = cuttable;
+        grounded = false;
+        IsJump = true;
+        isLongJump = false;
+        ISHelikopter = false;
+        coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
+        doubleJumpAnimTimer = 0f;
+        fallAnimPlayed = true; // Hoppanimationen gÃ¥r sjÃ¤lv Ã¶ver till fall
+    }
 
     void HandleHelicopter()
     {
-        if (!MyController.isGrounded && Input.GetKey(KeyCode.Space) && _directionY < 0 && !isClimbing)
-        {
-            ISHelikopter = true;
-            _directionY = Mathf.Lerp(_directionY, -glideDescentSpeed, Time.deltaTime * glideSmoothness);
-        }
-        else
-        {
-            ISHelikopter = false;
-        }
+        bool fallingFastEnough = _directionY < (ISHelikopter ? 0f : -GlideStartSpeed);
+        ISHelikopter = !grounded && jumpHeld && fallingFastEnough && Gravity > 0f;
+        if (ISHelikopter) isLongJump = false;
 
-        // TILLAGD RAD: Skicka värdet till Animatorn. 
-        // Kontrollera att parametern heter exakt "Helikopter" eller "Fly" i din Animator.
-        //anime.SetBool("Glide", ISHelikopter);
-        HelikopterController.Instance.StartHelikopter(ISHelikopter);
+        if (HelikopterController.Instance != null)
+            HelikopterController.Instance.StartHelikopter(ISHelikopter);
     }
 
-    public void HandleHelicopter2()
+    // --- FÃ–RFLYTTNING ---
+
+    void Move()
     {
-        if (!MyController.isGrounded && !Input.GetKey(KeyCode.Space) && _directionY < 0 && !isClimbing)
+        float dt = Time.deltaTime;
+
+        if (moveInput != Vector3.zero)
         {
-            ISHelikopter = true;
-            _directionY = Mathf.Lerp(_directionY, -glideDescentSpeed, Time.deltaTime * glideSmoothness);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(moveInput),
+                1f - Mathf.Exp(-turnSpeed * dt));
+        }
+
+        if (Boots)
+        {
+            planarVelocity = transform.forward * (bootsspeed + Speed * moveInput.magnitude);
         }
         else
         {
-            ISHelikopter = false;
+            float topSpeed = isLongJump ? longJumpSpeed : Speed;
+            float acceleration = grounded ? groundAcceleration : airAcceleration;
+            planarVelocity = Vector3.MoveTowards(planarVelocity, moveInput * topSpeed, acceleration * dt);
         }
-        HelikopterController.Instance.StartHelikopter(ISHelikopter);
+
+        float startY = _directionY;
+        if (grounded)
+        {
+            // Trycker ner mot marken sÃ¥ att Ratchet inte studsar i nedfÃ¶rsbackar
+            startY = _directionY = -(GroundStickSpeed + planarVelocity.magnitude);
+        }
+        else if (ISHelikopter)
+        {
+            _directionY = Mathf.Lerp(_directionY, -glideDescentSpeed, 1f - Mathf.Exp(-glideSmoothness * dt));
+        }
+        else if (gravity)
+        {
+            bool cut = canCutJump && !jumpHeld && _directionY > 0f;
+            _directionY -= Gravity * (cut ? jumpCutGravityMultiplier : 1f) * dt;
+            _directionY = Mathf.Max(_directionY, -maxFallSpeed);
+        }
+
+        MyController.stepOffset = grounded ? orginalStepOffset : 0f;
+
+        // MedelvÃ¤rdet av start- och sluthastighet ger samma hopphÃ¶jd oavsett FPS
+        Vector3 velocity = planarVelocity + Vector3.up * ((startY + _directionY) * 0.5f);
+        CollisionFlags hit = MyController.Move(velocity * dt);
+
+        if ((hit & CollisionFlags.Above) != 0 && _directionY > 0f) _directionY = 0f;
+
+        bool wasGrounded = grounded;
+        grounded = (hit & CollisionFlags.Below) != 0 && _directionY <= 0f;
+
+        // Gick Ã¶ver en kant: bÃ¶rja falla frÃ¥n 0, inte frÃ¥n nedÃ¥ttrycket
+        if (wasGrounded && !grounded) _directionY = 0f;
+
+        if (grounded)
+        {
+            if (!wasGrounded && airTime > MinLandingAirTime && Gravity > 0f) PlayLanding();
+            airTime = 0f;
+            fallAnimPlayed = false;
+        }
+        else
+        {
+            airTime += dt;
+        }
+    }
+
+    void HandleClimbingMovement()
+    {
+        _directionY = 0f;
+        planarVelocity = Vector3.zero;
+        grounded = false;
+        Boots = false;
+        ISHelikopter = false;
+        externalJumpRequest = false;
+        jumpBufferTimer = 0f;
+        fallAnimPlayed = true;
+        anime.SetBool("IsHanging", true);
+        if (HelikopterController.Instance != null) HelikopterController.Instance.StartHelikopter(false);
+
+        // Hoppa av
+        if (jumpPressed)
+        {
+            isClimbing = false;
+            climbCooldown = 0.3f;
+            Launch(JumpSpeed, true);
+            doublejump = true;
+            return;
+        }
+
+        // RÃ¶relse i sidled sÃ¥ lÃ¤nge det finns en "Trappa" framfÃ¶r
+        anime.SetFloat("ClimbSpeed", climbInput);
+        if (Mathf.Abs(climbInput) > 0.1f)
+        {
+            Vector3 rayOrigin = transform.position + Vector3.up * 1.2f + (transform.right * climbInput * 0.2f);
+            Debug.DrawRay(rayOrigin, transform.forward * 1.5f, Color.red);
+
+            if (Physics.Raycast(rayOrigin, transform.forward, out RaycastHit hit, 1.5f) && hit.collider.CompareTag("Trappa"))
+                MyController.Move(transform.right * climbInput * climbHorizontalSpeed * Time.deltaTime);
+        }
     }
 
     void HandleBoots()
     {
-        // 1. Känner av dubbelklick på Shift
         if (Input.GetKeyDown(KeyCode.LeftShift))
         {
             Boots = true;
-            lastClickTime = 2;
+            lastClickTime = bootsDuration;
         }
 
-        if(Boots)
-        {
-            lastClickTime -= Time.deltaTime;
-
-            if(lastClickTime < 0)
-            {
-                lastClickTime = 2;
-                Boots = false;
-
-            }
-
-        }
-
-        // 2. Om man släpper Shift så stängs Boots av
-        if (Input.GetKeyUp(KeyCode.LeftShift))
-        {
-           // Boots = false;
-        }
-
-        // 3. Utför rörelsen om Boots är aktiva
         if (Boots)
         {
-            MyController.Move(transform.forward * bootsspeed * Time.deltaTime);
-
-            // Uppdatera Animatorn och Partiklar
-            if (anime != null) anime.SetBool("Boots", true);
-            if (particle_boot != null) particle_boot.SetActive(true);
-        }
-        else
-        {
-            if (anime != null) anime.SetBool("Boots", false);
-            if (particle_boot != null) particle_boot.SetActive(false);
+            lastClickTime -= Time.deltaTime;
+            if (lastClickTime < 0f) Boots = false;
         }
     }
 
-    // Lägg till denna variabel högst upp i skriptet bland de andra
-    
-
-    // --- TRIGGERS (Viktigt för Trappa.cs) ---
-    void OnTriggerEnter(Collider other)
+    void UpdateBootsEffects()
     {
-        if (other.tag == "Trappas" && climbCooldown <= 0 && _directionY <= 0.5f)
-        {
-            //isClimbing = true;
-            //_directionY = 0;
-           // transform.forward = -other.transform.forward;
-        }
-
-        
+        anime.SetBool("Boots", Boots);
+        if (particle_boot != null) particle_boot.SetActive(Boots);
     }
 
-    
+    // --- ANIMATION ---
 
-    // Dummy metoder för att undvika fler fel
-    public void moves(InputAction.CallbackContext cn) { }
-    public void DoubleJump(InputAction.CallbackContext n) { }
+    void UpdateAnimator()
+    {
+        doubleJumpAnimTimer -= Time.deltaTime;
+        bool falling = !grounded && !isClimbing && _directionY < 0f;
+
+        // I vatten (gravity = false) styr Run simanimationen Ã¤ven utan markkontakt
+        anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && (grounded || !gravity));
+        anime.SetBool("IsGrounded", grounded);
+        anime.SetBool("IsJumping", IsJump && !grounded && _directionY > -1f);
+        anime.SetBool("ItsFalling", falling && (!IsJump || airTime > JumpAnimAirTime));
+        anime.SetBool("IsDoubleJump", doubleJumpAnimTimer > 0f && !grounded && !ISHelikopter);
+
+        // Gick Ã¶ver en kant utan att hoppa
+        if (falling && !fallAnimPlayed && !ISHelikopter && gravity && Gravity > 0f && airTime > FallAnimDelay)
+        {
+            fallAnimPlayed = true;
+            PlayState(FallState, 0.15f);
+        }
+    }
+
+    /// <summary>Startar landningen samma bildruta som fÃ¶tterna tar i marken, i stÃ¤llet fÃ¶r att vÃ¤nta ut luftanimationen.</summary>
+    void PlayLanding()
+    {
+        if (!IsPlayingAirState()) return; // T.ex. skada eller attack fÃ¥r spela klart
+
+        if (Boots) PlayState(BootsState, 0.1f);
+        else if (moveInput != Vector3.zero) PlayState(anime.GetBool("Gun") ? RunGunState : RunState, 0.12f);
+        else PlayState(LandState, 0.05f, LandAnimStart);
+    }
+
+    bool IsPlayingAirState()
+    {
+        AnimatorStateInfo info = anime.IsInTransition(0) ? anime.GetNextAnimatorStateInfo(0) : anime.GetCurrentAnimatorStateInfo(0);
+        int state = info.shortNameHash;
+        return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState;
+    }
+
+    void PlayState(int state, float fade, float startTime = 0f)
+    {
+        // Andra figurer med taggen "Ratchet" kan ha en annan Animator utan de hÃ¤r lÃ¤gena
+        if (anime.HasState(0, state)) anime.CrossFadeInFixedTime(state, fade, 0, startTime);
+    }
 }
