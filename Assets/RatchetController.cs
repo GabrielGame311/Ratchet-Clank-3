@@ -22,22 +22,22 @@ public class RatchetController : MonoBehaviour
     [Header("Spring")]
     public float Speed = 7f;
     public float groundAcceleration = 70f;
-    public float airAcceleration = 30f;
+    public float airAcceleration = 40f;
     [Tooltip("Hur snabbt Ratchet vänder sig mot styrriktningen")]
     public float turnSpeed = 16f;
 
     [Header("Hopp")]
-    public float Gravity = 18f;
-    public float JumpSpeed = 7.2f;
+    public float Gravity = 32f;
+    public float JumpSpeed = 10.2f;
     [Tooltip("Dubbelhoppets kraft = JumpSpeed * detta värde")]
     public float doublejumpMultiple = 1f;
     [Tooltip("Extra gravitation när man släpper hoppknappen tidigt (kort tryck = lågt hopp)")]
-    public float jumpCutGravityMultiplier = 2.5f;
+    public float jumpCutGravityMultiplier = 1.35f;
     [Tooltip("Så länge efter en kant kan man fortfarande hoppa")]
     public float coyoteTime = 0.12f;
     [Tooltip("Så tidigt före landning registreras ett hopptryck")]
     public float jumpBufferTime = 0.12f;
-    public float maxFallSpeed = 30f;
+    public float maxFallSpeed = 8.5f;
 
     [Header("Specialhopp (håll crouch + hopp)")]
     public KeyCode crouchKey = KeyCode.C;
@@ -76,11 +76,24 @@ public class RatchetController : MonoBehaviour
 
     const float GroundStickSpeed = 2f;
     const float FallAnimDelay = 0.1f;
-    const float DoubleJumpAnimTime = 0.7f;
+    const float DoubleJumpAnimTime = 0.5f;
+    const float JumpAnimAirTime = 0.6f;   // Så länge räcker hoppanimationens luftdel
+    const float MinLandingAirTime = 0.15f;
+    const float GlideStartSpeed = 3f;     // Annars fälls helikoptern ut på toppen av varje hopp man håller in
+
+    // Klippen börjar med stillastående rutor, de hoppas över så att animationen följer knapptryck och landning
+    const float JumpAnimStart = 0.12f;
+    const float DoubleJumpAnimStart = 0.08f;
+    const float LandAnimStart = 0.2f;
 
     static readonly int JumpState = Animator.StringToHash("Jump1");
     static readonly int DoubleJumpState = Animator.StringToHash("DuobleJump");
     static readonly int FallState = Animator.StringToHash("Fall");
+    static readonly int FlyState = Animator.StringToHash("FlyingAnime");
+    static readonly int LandState = Animator.StringToHash("JumpLandex");
+    static readonly int RunState = Animator.StringToHash("Run");
+    static readonly int RunGunState = Animator.StringToHash("RunGun 0");
+    static readonly int BootsState = Animator.StringToHash("SpeedBots");
 
     Vector3 moveInput;       // Styrriktning i världen, längd 0-1
     float climbInput;
@@ -235,7 +248,7 @@ public class RatchetController : MonoBehaviour
             if (moveInput != Vector3.zero) planarVelocity = moveInput * planarVelocity.magnitude;
 
             doubleJumpAnimTimer = DoubleJumpAnimTime;
-            PlayState(DoubleJumpState);
+            PlayState(DoubleJumpState, 0.05f, DoubleJumpAnimStart);
         }
     }
 
@@ -260,7 +273,7 @@ public class RatchetController : MonoBehaviour
             Launch(JumpSpeed, cuttable);
         }
 
-        PlayState(JumpState);
+        PlayState(JumpState, 0.05f, JumpAnimStart);
     }
 
     void Launch(float speed, bool cuttable)
@@ -279,7 +292,8 @@ public class RatchetController : MonoBehaviour
 
     void HandleHelicopter()
     {
-        ISHelikopter = !grounded && jumpHeld && _directionY < 0f && Gravity > 0f;
+        bool fallingFastEnough = _directionY < (ISHelikopter ? 0f : -GlideStartSpeed);
+        ISHelikopter = !grounded && jumpHeld && fallingFastEnough && Gravity > 0f;
         if (ISHelikopter) isLongJump = false;
 
         if (HelikopterController.Instance != null)
@@ -342,6 +356,7 @@ public class RatchetController : MonoBehaviour
 
         if (grounded)
         {
+            if (!wasGrounded && airTime > MinLandingAirTime && Gravity > 0f) PlayLanding();
             airTime = 0f;
             fallAnimPlayed = false;
         }
@@ -418,20 +433,37 @@ public class RatchetController : MonoBehaviour
         anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && (grounded || !gravity));
         anime.SetBool("IsGrounded", grounded);
         anime.SetBool("IsJumping", IsJump && !grounded && _directionY > -1f);
-        anime.SetBool("ItsFalling", falling);
+        anime.SetBool("ItsFalling", falling && (!IsJump || airTime > JumpAnimAirTime));
         anime.SetBool("IsDoubleJump", doubleJumpAnimTimer > 0f && !grounded && !ISHelikopter);
 
         // Gick över en kant utan att hoppa
         if (falling && !fallAnimPlayed && !ISHelikopter && gravity && Gravity > 0f && airTime > FallAnimDelay)
         {
             fallAnimPlayed = true;
-            PlayState(FallState);
+            PlayState(FallState, 0.15f);
         }
     }
 
-    void PlayState(int state)
+    /// <summary>Startar landningen samma bildruta som fötterna tar i marken, i stället för att vänta ut luftanimationen.</summary>
+    void PlayLanding()
+    {
+        if (!IsPlayingAirState()) return; // T.ex. skada eller attack får spela klart
+
+        if (Boots) PlayState(BootsState, 0.1f);
+        else if (moveInput != Vector3.zero) PlayState(anime.GetBool("Gun") ? RunGunState : RunState, 0.12f);
+        else PlayState(LandState, 0.05f, LandAnimStart);
+    }
+
+    bool IsPlayingAirState()
+    {
+        AnimatorStateInfo info = anime.IsInTransition(0) ? anime.GetNextAnimatorStateInfo(0) : anime.GetCurrentAnimatorStateInfo(0);
+        int state = info.shortNameHash;
+        return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState;
+    }
+
+    void PlayState(int state, float fade, float startTime = 0f)
     {
         // Andra figurer med taggen "Ratchet" kan ha en annan Animator utan de här lägena
-        if (anime.HasState(0, state)) anime.CrossFadeInFixedTime(state, 0.1f, 0);
+        if (anime.HasState(0, state)) anime.CrossFadeInFixedTime(state, fade, 0, startTime);
     }
 }

@@ -16,8 +16,8 @@ public class CameraFreeLokController : MonoBehaviour
     public float ySmoothSpeed = 5f;
     [Tooltip("Hur snabbt kameran följer nedåt när spelaren faller")]
     public float fallSmoothSpeed = 15f;
-    [Tooltip("Så högt kan spelaren hoppa innan kameran börjar följa med uppåt. Ett vanligt hopp är ca 1.45")]
-    public float jumpDeadZone = 1.6f;
+    [Tooltip("Så högt kan spelaren hoppa innan kameran börjar följa med uppåt. Ett vanligt hopp är ca 1.6")]
+    public float jumpDeadZone = 2f;
     [Tooltip("Större höjdskillnad än så räknas som teleport och kameran flyttas direkt")]
     public float snapDistance = 10f;
 
