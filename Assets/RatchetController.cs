@@ -47,6 +47,17 @@ public class RatchetController : MonoBehaviour
     public float longJumpSpeed = 11f;
     public float longJumpHeightMultiple = 0.9f;
 
+    [Header("Vägghopp (väggar med WallJump.cs)")]
+    [Tooltip("Farten bort från väggen")]
+    public float wallJumpSpeed = 9f;
+    [Tooltip("Vägghoppets kraft = JumpSpeed * detta värde")]
+    public float wallJumpHeightMultiple = 1.1f;
+    [Tooltip("Så länge hänger Ratchet kvar på väggen innan han faller")]
+    public float wallHoldTime = 0.6f;
+    public float wallSlideSpeed = 1f;
+    [Tooltip("Så länge efter ett vägghopp går det inte att styra")]
+    public float wallJumpLockTime = 0.3f;
+
     [Header("Helikopter (håll hopp i luften)")]
     public float glideDescentSpeed = 1.5f;
     public float glideSmoothness = 8f;
@@ -112,6 +123,16 @@ public class RatchetController : MonoBehaviour
     bool fallAnimPlayed;
     float orginalStepOffset;
 
+    const float WallGraceTime = 0.15f; // Hoppet räknas även om man trycker lite för tidigt eller sent
+    Vector3 wallNormal;        // Vägrätt ut från väggen
+    bool touchedWall;          // Nuddade en vägg under senaste Move()
+    bool onWall;               // Hänger kvar på väggen
+    bool isWallJump;           // På väg bort från väggen
+    bool wallHoldUsed;
+    float wallHoldTimer;
+    float wallTouchTimer;
+    float earlyWallJumpTimer;
+
     // Styrs av Wrench.cs medan ett slag pågår
     bool attackLocked;
     Vector3 lungeVelocity;
@@ -135,6 +156,7 @@ public class RatchetController : MonoBehaviour
         controls.PlaystationControlls.Disable();
         planarVelocity = Vector3.zero;
         EndAttack();
+        LeaveWall();
     }
 
     void Start()
@@ -174,6 +196,7 @@ public class RatchetController : MonoBehaviour
     public void BeginAirAttack(float hop)
     {
         attackLocked = true;
+        LeaveWall();
         Boots = false;
         slamSpeed = 0f;
         lungeTimer = 0f;
@@ -217,6 +240,7 @@ public class RatchetController : MonoBehaviour
             planarVelocity = Vector3.zero;
             jumpBufferTimer = 0f;
             externalJumpRequest = false;
+            LeaveWall();
             return;
         }
 
@@ -274,6 +298,7 @@ public class RatchetController : MonoBehaviour
             IsJump = false;
             isLongJump = false;
             canCutJump = false;
+            LeaveWall();
         }
         else
         {
@@ -295,6 +320,15 @@ public class RatchetController : MonoBehaviour
         // Hopptrycket sparas i bufferten och används när slaget släpper
         if (attackLocked) return;
 
+        // Tryckte man strax före väggen blev det ett dubbelhopp, men man menade ett vägghopp
+        bool onTime = jumpBufferTimer > 0f || earlyWallJumpTimer > 0f;
+        earlyWallJumpTimer -= Time.deltaTime;
+        if (wallTouchTimer > 0f && onTime && coyoteTimer <= 0f)
+        {
+            JumpFromWall();
+            return;
+        }
+
         // Gravity = 0 betyder att FreeFallTrigger styr spelaren
         if (Gravity <= 0f || jumpBufferTimer <= 0f) return;
 
@@ -306,6 +340,7 @@ public class RatchetController : MonoBehaviour
         {
             doublejump = false;
             Launch(JumpSpeed * doublejumpMultiple, cuttable);
+            earlyWallJumpTimer = WallGraceTime;
 
             // Dubbelhoppet kan byta riktning direkt
             if (moveInput != Vector3.zero) planarVelocity = moveInput * planarVelocity.magnitude;
@@ -346,6 +381,7 @@ public class RatchetController : MonoBehaviour
         grounded = false;
         IsJump = true;
         isLongJump = false;
+        LeaveWall();
         ISHelikopter = false;
         coyoteTimer = 0f;
         jumpBufferTimer = 0f;
@@ -353,10 +389,72 @@ public class RatchetController : MonoBehaviour
         fallAnimPlayed = true; // Hoppanimationen går själv över till fall
     }
 
+    // --- VÄGGHOPP ---
+
+    void JumpFromWall()
+    {
+        Vector3 away = wallNormal;
+        Launch(JumpSpeed * wallJumpHeightMultiple, false);
+
+        planarVelocity = away * wallJumpSpeed;
+        transform.rotation = Quaternion.LookRotation(away);
+        isWallJump = true;
+        doublejump = false;
+        Boots = false;
+        airTime = 0f;
+        PlayState(JumpState, 0.05f, JumpAnimStart);
+    }
+
+    void LeaveWall()
+    {
+        onWall = false;
+        isWallJump = false;
+        wallHoldUsed = false;
+        wallTouchTimer = 0f;
+        earlyWallJumpTimer = 0f;
+    }
+
+    // Anropas av Unity under MyController.Move()
+    void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        if (grounded || isClimbing || attackLocked || isSwimming || !gravity || Gravity <= 0f) return;
+        if (Mathf.Abs(hit.normal.y) > 0.35f) return; // Golv, tak och branta backar
+
+        Vector3 normal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
+        if (Vector3.Dot(planarVelocity, normal) > -0.5f) return; // Bara om han är på väg in i väggen
+        if (!WallJump.Allows(hit.collider, MyController.bounds.center)) return;
+
+        wallNormal = normal;
+        touchedWall = true;
+    }
+
+    void UpdateWall(float dt)
+    {
+        wallTouchTimer = touchedWall && !grounded ? WallGraceTime : wallTouchTimer - dt;
+
+        if (onWall)
+        {
+            wallHoldTimer -= dt;
+            if (grounded || !touchedWall || wallHoldTimer <= 0f) onWall = false;
+        }
+        else if (touchedWall && !grounded && !wallHoldUsed && (_directionY <= 0f || isWallJump))
+        {
+            onWall = true;
+            wallHoldUsed = true;
+            isWallJump = false;
+            isLongJump = false;
+            Boots = false;
+            canCutJump = false;
+            wallHoldTimer = wallHoldTime;
+            fallAnimPlayed = true;
+            PlayState(FallState, 0.1f);
+        }
+    }
+
     void HandleHelicopter()
     {
         bool fallingFastEnough = _directionY < (ISHelikopter ? 0f : -GlideStartSpeed);
-        ISHelikopter = !attackLocked && !grounded && jumpHeld && fallingFastEnough && Gravity > 0f;
+        ISHelikopter = !attackLocked && !grounded && !onWall && jumpHeld && fallingFastEnough && Gravity > 0f;
         if (ISHelikopter) isLongJump = false;
 
         if (HelikopterController.Instance != null)
@@ -369,7 +467,16 @@ public class RatchetController : MonoBehaviour
     {
         float dt = Time.deltaTime;
 
-        if (moveInput != Vector3.zero && !attackLocked)
+        // Efter ett vägghopp flyger han rakt mot nästa vägg tills man styrt om
+        bool wallFlight = isWallJump && (airTime < wallJumpLockTime || moveInput == Vector3.zero);
+
+        if (onWall)
+        {
+            // Vänder ryggen mot väggen, redo att hoppa
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(wallNormal),
+                1f - Mathf.Exp(-turnSpeed * dt));
+        }
+        else if (moveInput != Vector3.zero && !attackLocked && !wallFlight)
         {
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(moveInput),
                 1f - Mathf.Exp(-turnSpeed * dt));
@@ -380,6 +487,14 @@ public class RatchetController : MonoBehaviour
             if (lungeTimer > 0f) planarVelocity = lungeVelocity;
             else planarVelocity = Vector3.MoveTowards(planarVelocity, Vector3.zero, (grounded ? groundAcceleration : airAcceleration * 0.25f) * dt);
             lungeTimer -= dt;
+        }
+        else if (onWall)
+        {
+            planarVelocity = -wallNormal; // Trycker lätt mot väggen för att behålla kontakten
+        }
+        else if (wallFlight)
+        {
+            // Farten från JumpFromWall() behålls
         }
         else if (Boots)
         {
@@ -402,6 +517,10 @@ public class RatchetController : MonoBehaviour
         {
             startY = _directionY = -slamSpeed;
         }
+        else if (onWall)
+        {
+            startY = _directionY = -wallSlideSpeed;
+        }
         else if (ISHelikopter)
         {
             _directionY = Mathf.Lerp(_directionY, -glideDescentSpeed, 1f - Mathf.Exp(-glideSmoothness * dt));
@@ -417,6 +536,7 @@ public class RatchetController : MonoBehaviour
 
         // Medelvärdet av start- och sluthastighet ger samma hopphöjd oavsett FPS
         Vector3 velocity = planarVelocity + Vector3.up * ((startY + _directionY) * 0.5f);
+        touchedWall = false;
         CollisionFlags hit = MyController.Move(velocity * dt);
 
         if ((hit & CollisionFlags.Above) != 0 && _directionY > 0f) _directionY = 0f;
@@ -426,6 +546,8 @@ public class RatchetController : MonoBehaviour
 
         // Gick över en kant: börja falla från 0, inte från nedåttrycket
         if (wasGrounded && !grounded) _directionY = 0f;
+
+        UpdateWall(dt);
 
         if (grounded)
         {
@@ -441,6 +563,7 @@ public class RatchetController : MonoBehaviour
 
     void HandleClimbingMovement()
     {
+        LeaveWall();
         _directionY = 0f;
         planarVelocity = Vector3.zero;
         grounded = false;
