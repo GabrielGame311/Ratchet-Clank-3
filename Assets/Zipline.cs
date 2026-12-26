@@ -14,7 +14,7 @@ public class Zipline : MonoBehaviour
     public float Speed = 12f;
     public float Acceleration = 10f;
     [Tooltip("Så nära linan måste händerna vara för att han ska ta tag")]
-    public float GrabDistance = 1.25f;
+    public float GrabDistance = 1.75f;
 
     const string EnemyLineTag = "EnemieHang";
     const string EnemyLineEndTag = "HangEnd";
@@ -73,7 +73,6 @@ public class Zipline : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Setup()
     {
-        active.Clear();
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -85,6 +84,7 @@ public class Zipline : MonoBehaviour
 
     static void AddEnemyLine()
     {
+        active.RemoveAll(line => line == null);
         foreach (Zipline line in active)
             if (line.isEnemyLine) return;
 

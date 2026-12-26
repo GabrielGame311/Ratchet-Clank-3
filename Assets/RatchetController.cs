@@ -496,9 +496,10 @@ public class RatchetController : MonoBehaviour
     void TryGrabZipline()
     {
         if (grounded) leftZipline = null;
-        if (grounded || attackLocked || onWall || isSwimming || !gravity || Gravity <= 0f) return;
+        if (grounded || onWall || isSwimming || !gravity || Gravity <= 0f) return;
         if (!Zipline.TryFind(transform.position + Vector3.up * ziplineHangHeight, out Zipline line, out float distance) || line == leftZipline) return;
 
+        EndAttack(); // Ett slag i luften avbryts, nyckeln hakar i linan i stället
         LeaveWall();
         zipline = line;
         zipDistance = distance;
