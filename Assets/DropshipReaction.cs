@@ -3,10 +3,10 @@ using UnityEngine;
 using Random = UnityEngine.Random;
 
 /// <summary>
-/// Gör ett dropship levande: det gungar, lutar sig i svängarna, rycker till av träffar,
-/// börjar ryka när det är skadat och störtar när det dör.
-/// Läggs till automatiskt av skeppens flygskript. Skriptet flyttar bara modellen, aldrig själva skeppet
-/// (förutom när det störtar), så banor och uppdrag påverkas inte.
+/// Gör ett dropship levande: det gungar, lutar sig i svängarna, rycker till av träffar
+/// och sprängs i luften när det dör, som i originalspelet.
+/// Läggs till automatiskt av skeppens flygskript. Skriptet flyttar bara modellen, aldrig själva skeppet,
+/// så banor och uppdrag påverkas inte.
 /// </summary>
 [DefaultExecutionOrder(-50)]
 public class DropshipReaction : MonoBehaviour
@@ -23,25 +23,16 @@ public class DropshipReaction : MonoBehaviour
     [Tooltip("1 = normalt ryck. 0 stänger av")]
     public float hitStrength = 1f;
 
-    [Header("Störtning")]
-    public float crashTime = 2.2f;
-    public float crashGravity = 12f;
-
     /// <summary>Skeppet blev träffat men lever.</summary>
     public event Action Hit;
-    public bool Crashing { get; private set; }
-    public Vector3 Velocity => velocity;
+    public bool Exploded { get; private set; }
 
     const float SpringStiffness = 90f;
     const float SpringDamping = 9f;
     const float MaxShakeAngle = 22f;
     const float MaxShakeOffset = 1.2f;
     const float MaxTurnRate = 130f;
-    const float SmokeBelow = 0.65f;
-    const float FireBelow = 0.35f;
     const int EnemyLayer = 8;
-    // Spelare, fiender, rangers och skräp stoppar inte ett störtande skepp
-    const int CrashMask = ~(1 << 2 | 1 << 3 | 1 << 8 | 1 << 11 | 1 << 16 | 1 << 18);
 
     EnemiesHealth health;
     Transform visual;
@@ -53,13 +44,7 @@ public class DropshipReaction : MonoBehaviour
     float bank, pitch, seed;
     Vector3 shake, shakeVelocity, offset, offsetVelocity;
 
-    ParticleSystem smoke, fire;
-    AudioSource effectAudio, engine;
-    float nextHitSound, enginePitch;
-
-    float crashTimer, spin;
-    Vector3 crashVelocity;
-    float crashRoll;
+    float nextHitSound;
 
     public static DropshipReaction Attach(GameObject ship)
     {
@@ -78,8 +63,6 @@ public class DropshipReaction : MonoBehaviour
     void Awake()
     {
         health = GetComponent<EnemiesHealth>();
-        engine = GetComponent<AudioSource>();
-        if (engine != null) enginePitch = engine.pitch;
         seed = Random.value * 100f;
         lastPosition = transform.position;
 
@@ -145,8 +128,6 @@ public class DropshipReaction : MonoBehaviour
             visual.localRotation = baseRotation;
             applied = false;
         }
-
-        if (Crashing) UpdateCrash(Time.deltaTime);
     }
 
     void LateUpdate()
@@ -163,7 +144,7 @@ public class DropshipReaction : MonoBehaviour
         Vector3 hover = new Vector3(Noise(t * 0.45f, 0f) * 0.5f, Noise(t * 0.6f, 10f), Noise(t * 0.4f, 20f) * 0.5f) * (hoverHeight * calm);
         Vector3 sway = new Vector3(Noise(t * 0.5f, 30f), Noise(t * 0.35f, 40f) * 0.6f, Noise(t * 0.55f, 50f)) * (hoverTilt * calm);
 
-        Vector3 angles = sway + shake + new Vector3(pitch, 0f, bank + crashRoll);
+        Vector3 angles = sway + shake + new Vector3(pitch, 0f, bank);
         Quaternion tilt = transform.rotation * Quaternion.Euler(angles) * Quaternion.Inverse(transform.rotation);
         Vector3 move = transform.rotation * hover + offset;
 
@@ -223,7 +204,7 @@ public class DropshipReaction : MonoBehaviour
 
     void OnDamaged(int damage)
     {
-        if (Crashing || health.health <= 0) return;
+        if (Exploded || health.health <= 0) return;
 
         float power = Mathf.Clamp(damage / 25f, 0.6f, 1.6f) * hitStrength;
         Vector3 away = -transform.forward;
@@ -231,197 +212,24 @@ public class DropshipReaction : MonoBehaviour
         if (view != null) away = (transform.position - view.transform.position).normalized;
         Nudge(away * (7f * power), 130f * power);
 
-        if (health.SoundDamage == null && Time.time >= nextHitSound)
+        DropshipEffects effects = DropshipEffects.Instance;
+        if (effects != null && health.SoundDamage == null && Time.time >= nextHitSound)
         {
             nextHitSound = Time.time + 0.12f;
-            PlayEffect(DropshipEffects.Instance ? DropshipEffects.Instance.hitSounds : null,
-                       DropshipEffects.Instance ? DropshipEffects.Instance.hitVolume : 0f);
+            ShipEffects.Sound(transform.position, effects.hitSounds, effects.hitVolume, 10f, 90f);
         }
 
-        UpdateSmoke();
         Hit?.Invoke();
     }
 
-    void UpdateSmoke()
+    /// <summary>Anropas av EnemiesHealth när skeppet dör. Bultar, XP och uppdrag sköts i EnemiesHealth.OnDestroy.</summary>
+    public void Explode()
     {
-        DropshipEffects effects = DropshipEffects.Instance;
-        if (effects == null) return;
+        if (Exploded) return;
+        Exploded = true;
 
-        float left = Crashing ? 0f : health.health / (float)Mathf.Max(health.maxHealth, 1);
-        if (left < SmokeBelow)
-        {
-            if (smoke == null) smoke = CreateTrail("Rök", effects.smokeMaterial, new Color(0.18f, 0.18f, 0.18f, 0.75f), 1.6f, 1.5f, 1.5f);
-            SetRate(smoke, Mathf.Lerp(45f, 12f, left / SmokeBelow));
-        }
-        if (left < FireBelow)
-        {
-            if (fire == null) fire = CreateTrail("Eld", effects.fireMaterial, new Color(1f, 0.5f, 0.12f, 0.9f), 0.45f, 1.1f, 2.5f);
-            SetRate(fire, Mathf.Lerp(50f, 20f, left / FireBelow));
-        }
-    }
-
-    ParticleSystem CreateTrail(string label, Material material, Color color, float lifetime, float size, float rise)
-    {
-        if (material == null) return null;
-
-        GameObject holder = new GameObject(label);
-        holder.transform.SetParent(visual, false);
-        holder.transform.position = transform.TransformPoint(new Vector3(0f, 2.5f, -1f));
-
-        ParticleSystem particles = holder.AddComponent<ParticleSystem>();
-        ParticleSystem.MainModule main = particles.main;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(lifetime * 0.7f, lifetime * 1.3f);
-        main.startSize = new ParticleSystem.MinMaxCurve(size * 0.7f, size * 1.4f);
-        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.startSpeed = 0.4f;
-        main.startColor = color;
-        main.gravityModifier = -0.04f * rise;
-        main.maxParticles = 200;
-
-        ParticleSystem.ShapeModule shape = particles.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.7f;
-
-        ParticleSystem.SizeOverLifetimeModule grow = particles.sizeOverLifetime;
-        grow.enabled = true;
-        grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 1.8f));
-
-        ParticleSystem.ColorOverLifetimeModule fade = particles.colorOverLifetime;
-        fade.enabled = true;
-        Gradient gradient = new Gradient();
-        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                         new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
-        fade.color = gradient;
-
-        holder.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
-        return particles;
-    }
-
-    static void SetRate(ParticleSystem particles, float rate)
-    {
-        if (particles == null) return;
-        ParticleSystem.EmissionModule emission = particles.emission;
-        emission.rateOverTime = rate;
-    }
-
-    // --- STÖRTNING ---
-
-    /// <summary>Anropas av EnemiesHealth när skeppet dör. Skeppet snurrar mot marken och exploderar.</summary>
-    public void Crash()
-    {
-        if (Crashing) return;
-        Crashing = true;
-
-        foreach (MonoBehaviour script in GetComponents<MonoBehaviour>())
-        {
-            if (script == this || script == health) continue;
-            script.StopAllCoroutines();
-            script.enabled = false;
-        }
-
-        spin = Random.value < 0.5f ? -1f : 1f;
-        crashVelocity = Vector3.ClampMagnitude(velocity, 22f) + Vector3.up * 2.5f;
-        Nudge(Vector3.zero, 160f);
-        UpdateSmoke();
-        Explode(0.5f, 0.5f);
-    }
-
-    void UpdateCrash(float dt)
-    {
-        if (dt <= 0f) return;
-        crashTimer += dt;
-
-        crashVelocity += Vector3.down * (crashGravity * dt);
-        Vector3 step = crashVelocity * dt;
-        Vector3 center = transform.position + Vector3.up * 1.5f;
-
-        float turn = Mathf.Min(crashTimer * 140f, 190f) * spin;
-        transform.Rotate(0f, turn * dt, 0f, Space.World);
-        crashRoll = Mathf.Lerp(crashRoll, 28f * spin, 1f - Mathf.Exp(-1.8f * dt));
-        if (engine != null) engine.pitch = Mathf.Lerp(enginePitch, enginePitch * 0.55f, crashTimer / crashTime);
-
-        bool ground = crashTimer > 0.3f &&
-                      Physics.Raycast(center, step.normalized, out RaycastHit hit, step.magnitude + 2.5f, CrashMask, QueryTriggerInteraction.Ignore) &&
-                      !hit.transform.IsChildOf(transform);
-        if (!ground) transform.position += step;
-        if (!ground && crashTimer < crashTime) return;
-
-        Explode(1f, 1f);
-        // EnemiesHealth.OnDestroy skapar skeppsbitarna, bultarna och räknar av uppdraget
-        if (health.ExplodePrefab == null && DropshipEffects.Instance != null) health.ExplodePrefab = DropshipEffects.Instance.debrisPrefab;
-        LeaveSmoke(smoke);
-        LeaveSmoke(fire);
+        ShipEffects.ExplodeShip(transform, velocity, health.ExplodePrefab);
+        if (DropshipEffects.Instance != null) health.ExplodePrefab = null; // Bitarna är redan utslängda
         Destroy(gameObject);
-    }
-
-    // Röken ska tona ut i luften, inte försvinna med skeppet
-    static void LeaveSmoke(ParticleSystem particles)
-    {
-        if (particles == null) return;
-        particles.transform.SetParent(null, true);
-        particles.Stop();
-        Destroy(particles.gameObject, 3f);
-    }
-
-    void Explode(float scale, float volume)
-    {
-        DropshipEffects effects = DropshipEffects.Instance;
-        if (effects == null) return;
-
-        Vector3 center = transform.position + Vector3.up * 1.5f;
-        if (effects.explosionPrefab != null)
-        {
-            GameObject explosion = Instantiate(effects.explosionPrefab, center, Quaternion.identity);
-            explosion.SetActive(true);
-            foreach (ParticleSystem part in explosion.GetComponentsInChildren<ParticleSystem>(true))
-            {
-                ParticleSystem.MainModule main = part.main;
-                main.loop = false;
-                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-            }
-            explosion.transform.localScale *= effects.explosionScale * scale;
-            foreach (ParticleSystem part in explosion.GetComponentsInChildren<ParticleSystem>()) part.Play(false);
-            Destroy(explosion, 4f);
-        }
-
-        // Egen ljudkälla, för skeppets försvinner med skeppet
-        AudioClip clip = Pick(effects.explosionSounds);
-        if (clip == null) return;
-        GameObject speaker = new GameObject("Dropship explosion");
-        speaker.transform.position = center;
-        Setup3D(speaker.AddComponent<AudioSource>(), 15f, 150f).PlayOneShot(clip, effects.explosionVolume * volume);
-        Destroy(speaker, clip.length + 0.5f);
-    }
-
-    void PlayEffect(AudioClip[] clips, float volume)
-    {
-        AudioClip clip = Pick(clips);
-        if (clip == null) return;
-        if (effectAudio == null)
-        {
-            // På ett eget barn, så att skeppets egna GetComponent<AudioSource>() inte påverkas
-            GameObject holder = new GameObject("Träffljud");
-            holder.transform.SetParent(transform, false);
-            effectAudio = Setup3D(holder.AddComponent<AudioSource>(), 10f, 90f);
-        }
-        effectAudio.pitch = Random.Range(0.92f, 1.08f);
-        effectAudio.PlayOneShot(clip, volume);
-    }
-
-    static AudioClip Pick(AudioClip[] clips)
-    {
-        return clips != null && clips.Length > 0 ? clips[Random.Range(0, clips.Length)] : null;
-    }
-
-    static AudioSource Setup3D(AudioSource source, float near, float far)
-    {
-        source.playOnAwake = false;
-        source.spatialBlend = 1f;
-        source.rolloffMode = AudioRolloffMode.Linear;
-        source.minDistance = near;
-        source.maxDistance = far;
-        source.dopplerLevel = 0f;
-        return source;
     }
 }

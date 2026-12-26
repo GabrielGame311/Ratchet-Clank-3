@@ -101,6 +101,7 @@ public class ParticleDamage : MonoBehaviour
 
     private void OnDestroy()
     {
+       if (explode == null) return;
        GameObject prefab = Instantiate(explode, transform.position, transform.rotation);
         Destroy(prefab, 2);
     }

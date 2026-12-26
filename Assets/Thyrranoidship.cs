@@ -33,7 +33,7 @@ public class ThyrranoidArcShip : MonoBehaviour
 
     [Header("Undanmanöver")]
     [Tooltip("Hur mycket fortare skeppet flyger när det väjer efter en träff")]
-    public float evadeBoost = 1.8f;
+    public float evadeBoost = 1.3f;
     public float evadeTime = 0.8f;
     [Tooltip("Minsta tid mellan undanmanövrar")]
     public float evadeCooldown = 2.5f;
@@ -62,6 +62,10 @@ public class ThyrranoidArcShip : MonoBehaviour
     private float nextEvade;
     private bool circling;
 
+    // Alla beväpnade skepp i scenen, så att de kan hålla avstånd till varandra
+    private static readonly List<ThyrranoidArcShip> ships = new List<ThyrranoidArcShip>();
+    private const float ShipSpacing = 14f;
+
     // rotationSpeed är 50 i prefaben, och då vrider sig skeppet på en bildruta
     private const float MaxTurnSpeed = 4f;
     private static readonly int ShootState = Animator.StringToHash("Shoot");
@@ -82,6 +86,7 @@ public class ThyrranoidArcShip : MonoBehaviour
         home = transform.position;
         orbitDirection = Random.value < 0.5f ? -1f : 1f;
 
+        ships.Add(this);
         reaction = DropshipReaction.Attach(gameObject);
         reaction.maxBank = bankingAmount;
         reaction.Hit += Evade;
@@ -89,6 +94,7 @@ public class ThyrranoidArcShip : MonoBehaviour
 
     void OnDestroy()
     {
+        ships.Remove(this);
         if (reaction != null) reaction.Hit -= Evade;
     }
 
@@ -173,8 +179,8 @@ public class ThyrranoidArcShip : MonoBehaviour
         nextEvade = Time.time + evadeCooldown;
         evadeUntil = Time.time + evadeTime;
         nextManeuver = Time.time + Random.Range(1.5f, 3f);
-        orbitDirection = -orbitDirection;
-        heightOffset = Random.Range(2f, 5f);
+        if (Random.value < 0.5f) orbitDirection = -orbitDirection;
+        heightOffset = Random.Range(1f, 4f);
     }
 
     /// <summary>Flyger runt en punkt med tröghet: skeppet gasar, bromsar och glider i stället för att byta fart direkt.</summary>
@@ -189,6 +195,13 @@ public class ThyrranoidArcShip : MonoBehaviour
         Vector3 wanted = Vector3.Cross(Vector3.up, outward) * (orbitDirection * circleSpeed)
                        + outward * Mathf.Clamp(radius - distance, -topSpeed, topSpeed)
                        + Vector3.down * Mathf.Clamp(above, -topSpeed * 0.6f, topSpeed * 0.6f);
+
+        foreach (ThyrranoidArcShip other in ships)
+        {
+            Vector3 apart = transform.position - other.transform.position;
+            float gap = apart.magnitude;
+            if (other != this && gap < ShipSpacing && gap > 0.01f) wanted += apart / gap * (topSpeed * (1f - gap / ShipSpacing) * 1.5f);
+        }
         Fly(Vector3.ClampMagnitude(wanted, topSpeed), topSpeed);
     }
 

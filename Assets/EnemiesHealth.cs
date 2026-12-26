@@ -253,7 +253,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
     public void TakeDamage(int damage)
     {
         TryGetComponent(out DropshipReaction dropship);
-        if (dropship != null && dropship.Crashing) return;
+        if (dropship != null && dropship.Exploded) return;
 
         health -= damage;
         damagish = true;
@@ -293,10 +293,10 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
 
     public void Die()
     {
-        // Dropships go down spinning, and are destroyed when they hit the ground
+        // Dropships blow up in mid-air
         if (TryGetComponent(out DropshipReaction dropship))
         {
-            dropship.Crash();
+            dropship.Explode();
             return;
         }
 
