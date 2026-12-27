@@ -147,11 +147,11 @@ public class RatchetController : MonoBehaviour
     float earlyWallJumpTimer;
 
     const float ZiplineStartSpeed = 5f;
-    const float ZiplineLandingDelay = 0.4f; // Så länge får han stå kvar nära marken vid starten
     Zipline zipline;
     Zipline leftZipline;       // Linan han hoppade av. Den går inte att ta igen förrän han landat
-    float zipDistance, zipSpeed, zipTime, hangHeight;
+    float zipDistance, zipSpeed, hangHeight;
     Vector3 zipOffset;         // Mjuk övergång från hoppet till linan
+    Vector3 zipPosition;
     Renderer wrenchModel;
     public bool IsOnZipline => zipline != null;
 
@@ -504,9 +504,9 @@ public class RatchetController : MonoBehaviour
         zipline = line;
         zipDistance = distance;
         zipSpeed = Mathf.Clamp(Vector3.Dot(planarVelocity, line.DirectionAt(distance)), Mathf.Min(ZiplineStartSpeed, line.Speed), line.Speed);
-        zipTime = 0f;
         hangHeight = ziplineHangHeight;
         zipOffset = transform.position - (line.PointAt(distance) - Vector3.up * hangHeight);
+        zipPosition = transform.position;
 
         planarVelocity = Vector3.zero;
         _directionY = 0f;
@@ -533,7 +533,6 @@ public class RatchetController : MonoBehaviour
     void RideZipline(float dt)
     {
         externalJumpRequest = false;
-        zipTime += dt;
         zipSpeed = Mathf.MoveTowards(zipSpeed, zipline.Speed, zipline.Acceleration * dt);
         zipDistance += zipSpeed * dt;
 
@@ -547,40 +546,43 @@ public class RatchetController : MonoBehaviour
         Vector3 direction = zipline.DirectionAt(zipDistance);
         Vector3 flat = new Vector3(direction.x, 0f, direction.z);
         zipOffset = zipOffset * Mathf.Exp(-10f * dt);
-        transform.position = zipline.PointAt(zipDistance) - Vector3.up * hangHeight + zipOffset;
+        zipPosition = zipline.PointAt(zipDistance) - Vector3.up * hangHeight + zipOffset;
+        PlaceOnZipline();
         if (flat.sqrMagnitude > 0.0001f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), 1f - Mathf.Exp(-turnSpeed * dt));
 
-        if (jumpPressed) LeaveZipline(JumpSpeed, true);
-        else if (zipDistance >= zipline.Length) LeaveZipline(JumpSpeed * 0.6f, false);
-        else if (zipTime > ZiplineLandingDelay && IsGroundBelow()) LeaveZipline(0f, false);
+        // Det går inte att hoppa av själv, han kastas av när linan tar slut
+        if (zipDistance >= zipline.Length) LeaveZipline();
     }
 
-    void LeaveZipline(float hop, bool cuttable)
+    void PlaceOnZipline()
+    {
+        transform.position = zipPosition;
+
+        // Animatorn (Apply Root Motion) flyttar honom via CharacterController, som annars drar tillbaka honom till platsen där han tog tag
+        Physics.SyncTransforms();
+    }
+
+    private void LateUpdate()
+    {
+        if (IsOnZipline) PlaceOnZipline();
+    }
+
+    void LeaveZipline()
     {
         Vector3 direction = zipline.DirectionAt(zipDistance);
         Vector3 forward = new Vector3(direction.x, 0f, direction.z);
         forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
 
-        // CharacterController måste få veta att han flyttats längs linan
-        Physics.SyncTransforms();
-
         leftZipline = zipline;
-        Launch(hop, cuttable);
+        Launch(JumpSpeed * 0.6f, false);
         transform.rotation = Quaternion.LookRotation(forward);
         planarVelocity = forward * Mathf.Max(zipSpeed, Speed);
         keepsMomentum = true;
         wallTurn = 0f;
         doublejump = true;
         airTime = MinLandingAirTime;
-        if (hop > 0f) PlayState(JumpState, 0.08f, JumpAnimStart);
-    }
-
-    bool IsGroundBelow()
-    {
-        int mask = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player", "Enemie");
-        return Physics.Raycast(transform.position + Vector3.up * 0.8f, Vector3.down, out RaycastHit hit, 0.95f, mask, QueryTriggerInteraction.Ignore)
-            && hit.normal.y > 0.5f;
+        PlayState(JumpState, 0.08f, JumpAnimStart);
     }
 
     void HandleHelicopter()
