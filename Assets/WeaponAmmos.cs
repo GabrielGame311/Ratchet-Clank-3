@@ -10,12 +10,22 @@ public class WeaponAmmos : MonoBehaviour
     [Header("Weapon Type")]
     public bool isGun = true;
 
+    [Header("Stå stilla när man skjuter")]
+    [Tooltip("Sekunder som Ratchet står stilla vid varje skott. 0 = han kan springa och skjuta")]
+    public float standStillTime = 0f;
+    [Tooltip("Läget i Ratchets Animator som spelas vid skottet, t.ex. ShotgunShoot")]
+    public string shootState;
+
     // Egenskaper för bakåtkompatibilitet
     public int Ammo { get => ammo; set => ammo = value; }
     public int MaxAmmo { get => maxAmmo; set => maxAmmo = value; }
 
     private Animator anime;
     private WeaponsUI weaponsUI;
+    private bool hasShootTrigger;
+
+    /// <summary>true om det senaste skottet spelade shootState.</summary>
+    public bool PlayedShootState { get; private set; }
 
     private void Awake()
     {
@@ -27,8 +37,17 @@ public class WeaponAmmos : MonoBehaviour
 
         if (anime != null)
         {
-            anime.SetBool("Gun", isGun);
+            foreach (AnimatorControllerParameter parameter in anime.parameters)
+            {
+                if (parameter.name == "Shoot") hasShootTrigger = true;
+            }
         }
+    }
+
+    private void OnEnable()
+    {
+        // Varje gång vapnet tas fram, eftersom skiftnyckeln och andra vapen ändrar hållningen
+        if (anime != null) anime.SetBool("Gun", isGun);
     }
 
     /// <summary>
@@ -82,10 +101,13 @@ public class WeaponAmmos : MonoBehaviour
 
         ammo--;
 
-        if (anime != null)
+        if (anime != null && hasShootTrigger)
         {
             anime.SetTrigger("Shoot");
         }
+
+        RatchetController ratchet = RatchetController.RatchetController_;
+        PlayedShootState = standStillTime > 0f && ratchet != null && ratchet.StopToShoot(standStillTime, shootState);
 
         SaveAmmoData();
         return true;

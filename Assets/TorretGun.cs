@@ -14,6 +14,12 @@ public class TorretGun : MonoBehaviour
     private WeaponAmmos weaponAmmo;
     private WeaponsUI weaponUI;
 
+    // Ligger i handen tills animationen släpper den
+    private bool throwing;
+    private float throwTimer;
+    private const float ThrowTimeout = 0.8f;   // Reserv om animationen avbröts, släppet sker efter 0,67 s
+    private const float TriggerTimeout = 3f;   // Andra figurer kan behöva spela klart en annan animation först
+
     private void Awake()
     {
         weaponAmmo = GetComponent<WeaponAmmos>();
@@ -33,8 +39,21 @@ public class TorretGun : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        // Bytte vapen mitt i kastet (inte när scenen stängs)
+        if (throwing && gameObject.scene.isLoaded) ThrowBalls();
+        throwing = false;
+    }
+
     private void Update()
     {
+        if (throwing)
+        {
+            throwTimer -= Time.deltaTime;
+            if (throwTimer <= 0f) ThrowBalls();
+        }
+
         if (weaponAmmo == null || !weaponAmmo.enabled) return;
 
         // Om vi inte kör via mobil/iOS-kontroller
@@ -49,9 +68,23 @@ public class TorretGun : MonoBehaviour
 
     public void Fire()
     {
+        if (throwing) return;
+
         if (weaponAmmo != null && weaponAmmo.Ammo > 0 && weaponAmmo.TryShoot())
         {
-            TriggerThrowAnimation();
+            if (weaponAmmo.PlayedShootState)
+            {
+                throwing = true;
+                throwTimer = ThrowTimeout;
+            }
+            else if (HasThrowState())
+            {
+                SpawnBall(); // I luften finns ingen kastanimation
+            }
+            else
+            {
+                TriggerThrowAnimation();
+            }
         }
     }
 
@@ -62,6 +95,8 @@ public class TorretGun : MonoBehaviour
 
     private void TriggerThrowAnimation()
     {
+        throwing = true;
+        throwTimer = TriggerTimeout;
         if (anime != null)
         {
             anime.SetTrigger("Throw");
@@ -72,6 +107,20 @@ public class TorretGun : MonoBehaviour
     /// Anropas från Animation Event på kast-animationen
     /// </summary>
     public void ThrowBalls()
+    {
+        if (!throwing) return; // Reserven har redan kastat
+        throwing = false;
+        SpawnBall();
+    }
+
+    // Ratchet kan spela kastet direkt. Andra figurer använder triggern "Throw"
+    private bool HasThrowState()
+    {
+        return RatchetController.RatchetController_ != null && !string.IsNullOrEmpty(weaponAmmo.shootState)
+            && anime != null && anime.HasState(0, Animator.StringToHash(weaponAmmo.shootState));
+    }
+
+    private void SpawnBall()
     {
         if (ballpos == null) return;
 

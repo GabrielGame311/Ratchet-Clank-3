@@ -47,11 +47,11 @@ public class WeaponSwitcher : MonoBehaviour
 
     private void Update()
     {
-        // Vapenval via siffertangenter (1-4)
-        if (Input.GetKeyDown(KeyCode.Alpha1)) SelectWeaponIndex(0);
-        else if (Input.GetKeyDown(KeyCode.Alpha2)) SelectWeaponIndex(1);
-        else if (Input.GetKeyDown(KeyCode.Alpha3)) SelectWeaponIndex(2);
-        else if (Input.GetKeyDown(KeyCode.Alpha4)) SelectWeaponIndex(3);
+        // Vapenval via siffertangenter (1-7)
+        for (int i = 0; i < 7; i++)
+        {
+            if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SelectWeaponIndex(i);
+        }
 
         // Skiftnyckel (F eller fyrkant): tas fram och slår med samma tryck
         if (WrenchPressed())
