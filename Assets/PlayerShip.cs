@@ -110,12 +110,13 @@ public class PlayerShip : MonoBehaviour
             }
             else
             {
-                float h = Input.GetAxisRaw("Horizontal");
-                float v = Input.GetAxisRaw("Vertical");
+                Vector2 stick = GameInput.Pad.Movment.ReadValue<Vector2>();
+                float h = Mathf.Clamp(Input.GetAxisRaw("Horizontal") + stick.x, -1f, 1f);
+                float v = Mathf.Clamp(Input.GetAxisRaw("Vertical") + stick.y, -1f, 1f);
                 Fly(h, v);
 
-                float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity * Time.deltaTime;
-                float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity * Time.deltaTime;
+                float mouseX = (Input.GetAxis("Mouse X") + GameInput.Look.x) * mouseSensitivity * Time.deltaTime;
+                float mouseY = (Input.GetAxis("Mouse Y") + GameInput.Look.y) * mouseSensitivity * Time.deltaTime;
 
 
                 xRotation -= mouseY;
@@ -141,7 +142,7 @@ public class PlayerShip : MonoBehaviour
 
                 if(isshooting == false)
                 {
-                    if (Input.GetKeyDown(KeyCode.Mouse0))
+                    if (GameInput.ShootDown)
                     {
                         Shoot();
 
@@ -157,7 +158,7 @@ public class PlayerShip : MonoBehaviour
 
 
 
-                if (Input.GetKey(KeyCode.Mouse0))
+                if (GameInput.ShootHeld)
                 {
                     OnPointerDown();
                 }
@@ -224,7 +225,7 @@ public class PlayerShip : MonoBehaviour
 
         if (IsTrigger)
         {
-            if (Input.GetKeyDown(KeyCode.E))
+            if (GameInput.InteractDown())
             {
                 playerHolder.SetActive(false);
                 cn.enabled = true;
@@ -258,14 +259,16 @@ public class PlayerShip : MonoBehaviour
     // The ship glides into and out of its speed, and the model leans with the movement
     void Fly(float h, float v)
     {
-        float up = (Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftShift) ? 1f : 0f);
+        // Upp: mellanslag eller kryss. Ner: vänster shift eller R1
+        float up = (Input.GetKey(KeyCode.Space) || GameInput.Pad.Jump.IsPressed() ? 1f : 0f)
+            - (Input.GetKey(KeyCode.LeftShift) || GameInput.Pad.Crouch.IsPressed() ? 1f : 0f);
         Vector3 wanted = (transform.right * h + transform.forward * v + Vector3.up * up) * MoveSpeed;
         velocity = Vector3.MoveTowards(velocity, wanted, Acceleration * Time.deltaTime);
         transform.position += velocity * Time.deltaTime;
 
         if (Ship == null) return;
         Vector3 local = transform.InverseTransformDirection(velocity) / Mathf.Max(MoveSpeed, 0.01f);
-        float turn = Mathf.Clamp(Input.GetAxis("Mouse X"), -1f, 1f);
+        float turn = Mathf.Clamp(Input.GetAxis("Mouse X") + GameInput.Look.x, -1f, 1f);
         Vector2 target = new Vector2(local.z * 0.4f, -Mathf.Clamp(local.x + turn * 0.6f, -1.3f, 1.3f)) * LeanAngle;
         lean = Vector2.Lerp(lean, target, 1f - Mathf.Exp(-6f * Time.deltaTime));
         Ship.localRotation = Quaternion.Euler(lean.x, 0, lean.y) * shipRotation;

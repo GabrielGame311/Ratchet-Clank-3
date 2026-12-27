@@ -16,7 +16,10 @@ public class WeaponUICanvas : MonoBehaviour
     public Transform weaponHolder;
 
     public int weaponSelect = 0;
-    private int lastSelectedWeapon = -1;
+    private int highlighted = -1; // Markerat med handkontrollen
+
+    private const float MaxStickAngle = 50f;
+    private const float HighlightScale = 1.35f;
 
     private void Awake()
     {
@@ -88,11 +91,61 @@ public class WeaponUICanvas : MonoBehaviour
 
         weaponSelect = wpIndex;
 
-        if (weaponSelect != lastSelectedWeapon && WeaponSwitcher.WeaponSwitcher_ != null)
+        // Samma vapen kan väljas igen, t.ex. när skiftnyckeln varit framme
+        if (WeaponSwitcher.WeaponSwitcher_ != null)
         {
             WeaponSwitcher.WeaponSwitcher_.WeaponSelecter = weaponSelect;
             WeaponSwitcher.WeaponSwitcher_.WeaponSwitch();
-            lastSelectedWeapon = weaponSelect;
         }
+    }
+
+    // --- HANDKONTROLL (QuickSelect.cs) ---
+
+    /// <summary>Förstorar vapnet som spaken pekar på. Valet ligger kvar när spaken släpps.</summary>
+    public void Highlight(Vector2 stick)
+    {
+        if (stick.magnitude < 0.5f) return;
+
+        Vector2 center = Vector2.zero;
+        int count = 0;
+        foreach (Image image in images)
+        {
+            if (image == null) continue;
+            center += image.rectTransform.anchoredPosition;
+            count++;
+        }
+        if (count == 0) return;
+        center /= count;
+
+        int best = -1;
+        float smallest = MaxStickAngle;
+        for (int i = 0; i < images.Count; i++)
+        {
+            if (images[i] == null || !images[i].enabled) continue; // Tom plats
+
+            float angle = Vector2.Angle(stick, images[i].rectTransform.anchoredPosition - center);
+            if (angle >= smallest) continue;
+            smallest = angle;
+            best = i;
+        }
+        if (best >= 0) SetHighlight(best);
+    }
+
+    /// <summary>Tar fram det markerade vapnet. Returnerar false om inget är markerat.</summary>
+    public bool ConfirmHighlight()
+    {
+        if (highlighted < 0) return false;
+        SwitchWeapon(highlighted);
+        return true;
+    }
+
+    public void ClearHighlight() { SetHighlight(-1); }
+
+    private void SetHighlight(int index)
+    {
+        if (index == highlighted) return;
+        if (highlighted >= 0 && images[highlighted] != null) images[highlighted].rectTransform.localScale = Vector3.one;
+        highlighted = index;
+        if (highlighted >= 0) images[highlighted].rectTransform.localScale = Vector3.one * HighlightScale;
     }
 }

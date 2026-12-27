@@ -143,7 +143,7 @@ public class ScrewMission : MonoBehaviour
     {
         if (!isTrigger || isScrowed) return;
 
-        if (Input.GetKeyDown(KeyCode.E) && !isTransitioning)
+        if (GameInput.InteractDown() && !isTransitioning)
         {
             if (isInteracting) StopScrewInteraction();
             else StartCoroutine(AttachWrenchSequence());
@@ -216,7 +216,7 @@ public class ScrewMission : MonoBehaviour
     // --- 2. SKRUVNING & SPRÅNG I CIRKEL ---
     void HandleScrewProcess()
     {
-        if (Input.GetKey(KeyCode.Mouse0))
+        if (GameInput.ShootHeld)
         {
             float stepAngle = rotationSpeed * Time.deltaTime;
             currentRotatedAngle += stepAngle;

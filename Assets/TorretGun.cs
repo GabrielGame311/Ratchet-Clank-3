@@ -59,7 +59,7 @@ public class TorretGun : MonoBehaviour
         // Om vi inte kör via mobil/iOS-kontroller
         if (IOSController.IosController_ == null)
         {
-            if (Input.GetKeyDown(KeyCode.Mouse0))
+            if (GameInput.ShootDown)
             {
                 Fire();
             }

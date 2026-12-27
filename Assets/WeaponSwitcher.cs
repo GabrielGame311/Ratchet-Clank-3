@@ -63,6 +63,7 @@ public class WeaponSwitcher : MonoBehaviour
 
     bool WrenchPressed()
     {
+        if (Time.timeScale <= 0f) return false; // Vapenhjulet eller en meny är öppen
         if (Input.GetKeyDown(KeyCode.F)) return true;
         RatchetController ratchet = RatchetController.RatchetController_;
         return ratchet != null && ratchet.controls != null &&

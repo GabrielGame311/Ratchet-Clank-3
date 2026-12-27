@@ -11,7 +11,6 @@ public class GranadeShooter : MonoBehaviour
     public AudioSource sound;
     public AudioClip ThrowSound;
     public bool shoot = false;
-    PlayerControlls controlls;
     public Transform Sight_;
     private WeaponAmmos weaponAmmo;
     const float MinFlightTime = 0.35f;
@@ -22,24 +21,6 @@ public class GranadeShooter : MonoBehaviour
         weaponAmmo = GetComponent<WeaponAmmos>();
         sound = GameObject.FindGameObjectWithTag("Bolt").GetComponent<AudioSource>();
     }
-
-    private void Awake()
-    {
-        controlls = new PlayerControlls();
-    }
-
-    private void OnEnable()
-    {
-        controlls.PlaystationControlls.Shoot.performed += Fire;
-        controlls.Enable();
-    }
-
-    private void OnDisable()
-    {
-        controlls.PlaystationControlls.Shoot.performed -= Fire;
-        controlls.Disable();
-    }
-
 
     // Update is called once per frame
     void Update()
@@ -58,7 +39,7 @@ public class GranadeShooter : MonoBehaviour
         {
             if (IOSController.IosController_ == null)
             {
-                if (Input.GetKeyDown(KeyCode.Mouse0))
+                if (GameInput.ShootDown)
                 {
                     ThrowBall();
                 }
@@ -73,10 +54,8 @@ public class GranadeShooter : MonoBehaviour
 
     }
 
-    public void Fire(InputAction.CallbackContext context)
-    {
-        ThrowBall();
-    }
+    // Kopplas från PlayerInput i inspektorn, knappen läses i Update()
+    public void Fire(InputAction.CallbackContext context) { }
 
     public void ThrowBall()
     {

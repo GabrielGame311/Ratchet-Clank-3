@@ -22,7 +22,7 @@ public class LoadingTrigger : MonoBehaviour
     {
         if(trigger == true)
         {
-            if(Input.GetKeyDown(KeyCode.E))
+            if(GameInput.InteractDown())
             {
                 player.SetActive(false);
                 LoadingScene.SetActive(true);

@@ -24,6 +24,8 @@ public class PlasmaWheep : MonoBehaviour
     public Material lashMaterial;
     public Color lashColor = new Color(0.45f, 0.35f, 1f, 1f);
     public float lashWidth = 0.35f;
+    [Tooltip("Så lång är snärten när den hänger från handen mellan slagen")]
+    public float restLength = 1.5f;
     [Tooltip("Handtagets spets i modellens egna koordinater")]
     public Vector3 tipOffset = new Vector3(-0.0095f, -0.0046f, -0.0019f);
 
@@ -49,13 +51,19 @@ public class PlasmaWheep : MonoBehaviour
 
     const float TipLag = 0.12f;       // Så långt efter handen kommer spetsen
     const float GrowTime = 0.08f;
-    const float FadeTime = 0.12f;
+    const float ShrinkSpeed = 9f;     // Snärten dras in efter slaget
+    const float RestGravity = 14f;
+    const float RestTrail = 5f;
+    const float RestDamping = 6f;
+    const int RestIterations = 20;
+    const float GroundOffset = 0.05f;
     const float JumpAt = 0.36f;       // Svepet är klart, härifrån får ett hopp avbryta
     const float NextAt = 0.42f;
     const float EndAt = 0.5f;
     const float InputBuffer = 0.25f;
     const float CloseRange = 0.7f;    // Så nära träffar snärten oavsett vinkel
     const float BodyHeight = 0.6f;
+    const float TeleportDistance = 3f;
     const int LashPoints = 24;
 
     static readonly Collider[] Overlaps = new Collider[128];
@@ -72,10 +80,17 @@ public class PlasmaWheep : MonoBehaviour
     int nextSwing;
     readonly HashSet<Component> alreadyHit = new HashSet<Component>();
     readonly Vector3[] points = new Vector3[LashPoints];
+    readonly Vector3[] swingPoints = new Vector3[LashPoints];
+    readonly Vector3[] lastPoints = new Vector3[LashPoints];
+    float lashLength;                 // Hängande längd just nu
+    bool lashPlaced;
+    float lastDelta;
+    Renderer handle;
 
     void Awake()
     {
         ammo = GetComponent<WeaponAmmos>();
+        handle = GetComponentInChildren<MeshRenderer>();
 
         // Egen källa på Ratchets hand, så att tonhöjden inte påverkar andra ljud
         sound = gameObject.AddComponent<AudioSource>();
@@ -92,6 +107,8 @@ public class PlasmaWheep : MonoBehaviour
         StopSwing();
         nextSwing = 0;
         bufferTimer = 0f;
+        lashPlaced = false;
+        ShowLash(false);
     }
 
     void OnDestroy()
@@ -123,7 +140,18 @@ public class PlasmaWheep : MonoBehaviour
 
     void LateUpdate()
     {
-        if (swinging) DrawLash(); // Efter animationen, så att snärten sitter fast i handen
+        if (controller == null) return;
+
+        // Efter animationen, så att snärten sitter fast i handen
+        Vector3 tip = transform.TransformPoint(tipOffset);
+        if (!lashPlaced || (points[0] - tip).sqrMagnitude > TeleportDistance * TeleportDistance) PlaceLash(tip);
+
+        if (swinging && swingTime < swing.Start + swing.Duration + TipLag) SwingLash(tip);
+        else HangLash(tip);
+
+        ShowLash(handle == null || handle.enabled);
+        UpdateLash(glow);
+        UpdateLash(core);
     }
 
     // --- KNAPPAR ---
@@ -135,14 +163,8 @@ public class PlasmaWheep : MonoBehaviour
         bool held = false;
         if (IOSController.IosController_ == null)
         {
-            if (Input.GetKeyDown(KeyCode.Mouse0)) bufferTimer = InputBuffer;
-            held = Input.GetKey(KeyCode.Mouse0);
-        }
-
-        if (controller.controls != null)
-        {
-            if (controller.controls.PlaystationControlls.Shoot.WasPressedThisFrame()) bufferTimer = InputBuffer;
-            held |= controller.controls.PlaystationControlls.Shoot.IsPressed();
+            if (GameInput.ShootDown) bufferTimer = InputBuffer;
+            held = GameInput.ShootHeld;
         }
         return held;
     }
@@ -218,8 +240,6 @@ public class PlasmaWheep : MonoBehaviour
         if (!swinging) return;
         swinging = false;
         if (onGround && !unlocked && controller != null) controller.EndAttack();
-        if (glow != null) glow.enabled = false;
-        if (core != null) core.enabled = false;
     }
 
     /// <summary>Slår åt styrriktningen, eller mot närmaste mål i närheten av den.</summary>
@@ -297,40 +317,112 @@ public class PlasmaWheep : MonoBehaviour
 
     // --- SNÄRTEN ---
 
-    void DrawLash()
+    /// <summary>Lägger snärten på plats direkt, t.ex. när vapnet just tagits fram.</summary>
+    void PlaceLash(Vector3 tip)
     {
-        float end = swing.Start + swing.Duration + TipLag;
-        float length = Mathf.Clamp01((swingTime - swing.Start) / GrowTime);
-        float fade = 1f - Mathf.Clamp01((swingTime - end + FadeTime * 0.5f) / FadeTime);
-        bool visible = length > 0f && fade > 0f;
-        glow.enabled = core.enabled = visible;
-        if (!visible) return;
+        lashPlaced = true;
+        lashLength = restLength;
+        lastDelta = 0f;
+        Vector3 back = -Flat(controller.transform.forward);
+        for (int i = 0; i < LashPoints; i++)
+        {
+            // Rakt ner till marken och sedan bakåt
+            float along = restLength * i / (LashPoints - 1f);
+            float drop = Mathf.Min(along, Mathf.Max(tip.y - controller.transform.position.y - GroundOffset, 0f));
+            points[i] = lastPoints[i] = tip + Vector3.down * drop + back * (along - drop);
+        }
+    }
 
+    void SwingLash(Vector3 tip)
+    {
         Transform player = controller.transform;
         Quaternion facing = Quaternion.LookRotation(Flat(player.forward));
-        Vector3 tip = transform.TransformPoint(tipOffset);
         float tipHeight = tip.y - player.position.y;
+
+        // Från hängande till full längd i början av slaget
+        float grow = Mathf.SmoothStep(0f, 1f, swingTime / (swing.Start + GrowTime));
+        lashLength = Mathf.Lerp(restLength, reach, grow);
 
         for (int i = 0; i < LashPoints; i++)
         {
             float along = i / (LashPoints - 1f);
             Vector3 direction = facing * Quaternion.Euler(0f, LashAngle(along), 0f) * Vector3.forward;
             float height = Mathf.Lerp(tipHeight, BodyHeight, along) + Mathf.Sin(along * 11f - swingTime * 45f) * 0.12f * along;
-            Vector3 point = player.position + direction * (reach * along * length) + Vector3.up * height;
-            points[i] = Vector3.Lerp(tip, point, Mathf.SmoothStep(0f, 1f, along * 4f));
+            Vector3 point = player.position + direction * (lashLength * along) + Vector3.up * height;
+            swingPoints[i] = Vector3.Lerp(tip, point, Mathf.SmoothStep(0f, 1f, along * 4f));
         }
 
-        UpdateLash(glow, lashColor, fade);
-        UpdateLash(core, Color.white, fade);
+        // Rörelsen följer med när snärten släpps till att hänga igen
+        for (int i = 0; i < LashPoints; i++)
+        {
+            Vector3 before = points[i];
+            points[i] = Vector3.Lerp(points[i], swingPoints[i], grow);
+            if (Time.deltaTime > 0f) lastPoints[i] = before;
+        }
+        if (Time.deltaTime > 0f) lastDelta = Time.deltaTime;
     }
 
-    void UpdateLash(LineRenderer line, Color color, float fade)
+    /// <summary>Ett rep som hänger från handen, släpar efter i farten och lägger sig på marken.</summary>
+    void HangLash(Vector3 tip)
+    {
+        points[0] = tip;
+        float dt = Mathf.Min(Time.deltaTime, 1f / 20f);
+        if (dt <= 0f) return; // Pausat
+
+        lashLength = Mathf.MoveTowards(lashLength, restLength, ShrinkSpeed * dt);
+        float segment = lashLength / (LashPoints - 1f);
+        float keep = lastDelta > 0f ? dt / lastDelta * Mathf.Exp(-RestDamping * dt) : 0f;
+        lastDelta = dt;
+
+        // Drar svagt bakåt, så att den lägger sig bakom honom på marken i stället för i en hög
+        Vector3 pull = Vector3.down * RestGravity - Flat(controller.transform.forward) * RestTrail;
+        for (int i = 1; i < LashPoints; i++)
+        {
+            Vector3 current = points[i];
+            points[i] = current + (current - lastPoints[i]) * keep + pull * (dt * dt);
+            lastPoints[i] = current;
+        }
+
+        float ground = controller.IsGrounded ? controller.transform.position.y + GroundOffset : float.MinValue;
+        for (int n = 0; n < RestIterations; n++)
+        {
+            for (int i = 1; i < LashPoints; i++) points[i].y = Mathf.Max(points[i].y, ground);
+
+            for (int i = 1; i < LashPoints; i++)
+            {
+                Vector3 link = points[i] - points[i - 1];
+                float length = link.magnitude;
+                if (length < 0.0001f) continue;
+
+                Vector3 fix = link * ((length - segment) / length);
+                if (i == 1) points[i] -= fix; // Handen flyttar sig inte
+                else
+                {
+                    points[i - 1] += fix * 0.5f;
+                    points[i] -= fix * 0.5f;
+                }
+            }
+        }
+
+        // Sista varvet från handen och utåt, så att den aldrig töjs ut
+        for (int i = 1; i < LashPoints; i++)
+        {
+            Vector3 link = points[i] - points[i - 1];
+            if (link.magnitude > segment) points[i] = points[i - 1] + link.normalized * segment;
+            points[i].y = Mathf.Max(points[i].y, ground);
+        }
+    }
+
+    void ShowLash(bool visible)
+    {
+        if (glow != null) glow.enabled = visible;
+        if (core != null) core.enabled = visible;
+    }
+
+    void UpdateLash(LineRenderer line)
     {
         line.SetPositions(points);
-        color.a *= fade;
-        line.startColor = color;
-        line.endColor = color;
-        line.material.mainTextureOffset = new Vector2(-swingTime * 4f, 0f); // Plasman rinner utåt
+        line.material.mainTextureOffset = new Vector2(-Time.time * 2f % 1f, 0f); // Plasman rinner utåt
     }
 
     LineRenderer CreateLash(string lashName, Color color, float widthScale)

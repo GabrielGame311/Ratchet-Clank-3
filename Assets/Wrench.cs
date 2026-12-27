@@ -195,6 +195,7 @@ public class Wrench : MonoBehaviour
 
     bool AttackPressed()
     {
+        if (Time.timeScale <= 0f) return false; // Vapenhjulet eller en meny är öppen
         return Input.GetKeyDown(KeyCode.F) ||
                (controller.controls != null && controller.controls.PlaystationControlls.Wrench.WasPressedThisFrame());
     }

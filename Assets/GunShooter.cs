@@ -15,28 +15,12 @@ public class GunShooter : MonoBehaviour
     float startShoot;
     public float ShootSpeed;
     bool Isshoot = false;
-    PlayerControlls controlls;
     bool shoots = true;
     private WeaponAmmos weaponAmmo;
     private void Start()
     {
         weaponAmmo = GetComponent<WeaponAmmos>();
         startShoot = shootTime;
-    }
-
-    private void Awake()
-    {
-        controlls = new PlayerControlls();
-    }
-
-    private void OnEnable()
-    {
-        controlls.Enable();
-    }
-
-    private void OnDisable()
-    {
-        controlls.Disable();
     }
 
     // Update is called once per frame
@@ -77,14 +61,7 @@ public class GunShooter : MonoBehaviour
             {
                 if (IOSController.IosController_ == null)
                 {
-                    if (Input.GetKeyDown(KeyCode.Mouse0))
-                    {
-
-                        //Isshoot = true;
-                        //shoot();
-                    }
-
-                    if(Input.GetKey(KeyCode.Mouse0))
+                    if(GameInput.ShootHeld)
                     {
                         Isshoot = true;
                         shoot();

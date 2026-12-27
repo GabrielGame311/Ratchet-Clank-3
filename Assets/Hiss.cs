@@ -33,7 +33,7 @@ public class Hiss : MonoBehaviour
         if(ISTrigger)
         {
 
-            if (Input.GetKeyDown(KeyCode.E))
+            if (GameInput.InteractDown())
             {
 
                 if (IsPressed)

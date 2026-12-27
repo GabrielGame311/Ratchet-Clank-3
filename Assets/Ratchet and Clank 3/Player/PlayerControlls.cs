@@ -85,7 +85,6 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
     public @PlayerControlls()
     {
         asset = InputActionAsset.FromJson(@"{
-    ""version"": 1,
     ""name"": ""PlayerControlls"",
     ""maps"": [
         {
@@ -116,15 +115,15 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                     ""id"": ""e15294ef-11ea-4077-b414-c2b7ce347e8b"",
                     ""expectedControlType"": ""Button"",
                     ""processors"": """",
-                    ""interactions"": ""Hold"",
-                    ""initialStateCheck"": true
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
                 },
                 {
                     ""name"": ""Shoot"",
                     ""type"": ""Button"",
                     ""id"": ""f91531e7-3b15-465d-87fd-eee123c849a7"",
                     ""expectedControlType"": ""Button"",
-                    ""processors"": ""Invert"",
+                    ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
                 },
@@ -172,13 +171,31 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": true
+                },
+                {
+                    ""name"": ""FlipJump"",
+                    ""type"": ""Button"",
+                    ""id"": ""d6378f50-380b-4fd4-8777-15802c49115b"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""Look"",
+                    ""type"": ""Value"",
+                    ""id"": ""9496a21b-b386-4c41-8785-946e124d3e1d"",
+                    ""expectedControlType"": ""Vector2"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true
                 }
             ],
             ""bindings"": [
                 {
                     ""name"": """",
                     ""id"": ""f7b9c206-e4d0-4445-9def-413f3da7554a"",
-                    ""path"": ""<DualShockGamepad>/buttonSouth"",
+                    ""path"": ""<Gamepad>/buttonSouth"",
                     ""interactions"": ""Press"",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -189,7 +206,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""d0a52a3f-77ef-42ad-998f-fc4222b54e1d"",
-                    ""path"": ""<DualShockGamepad>/rightShoulder"",
+                    ""path"": ""<Gamepad>/rightShoulder"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -200,10 +217,10 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""6575d863-1a75-49aa-9006-ac048136c450"",
-                    ""path"": ""<DualShockGamepad>/buttonEast"",
+                    ""path"": ""<Gamepad>/buttonEast"",
                     ""interactions"": """",
-                    ""processors"": ""Invert"",
-                    ""groups"": """",
+                    ""processors"": """",
+                    ""groups"": ""Playstation"",
                     ""action"": ""Shoot"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
@@ -211,7 +228,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""138c500f-d1c6-46f6-9275-3d0aed274e37"",
-                    ""path"": ""<DualShockGamepad>/buttonWest"",
+                    ""path"": ""<Gamepad>/buttonWest"",
                     ""interactions"": ""Press"",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -222,7 +239,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""fa2d972f-2bc6-413f-bb8b-a8610a8b2395"",
-                    ""path"": ""<DualShockGamepad>/buttonNorth"",
+                    ""path"": ""<Gamepad>/buttonNorth"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -233,7 +250,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""c7e517d0-1b1c-4e6f-a8a0-153baa294569"",
-                    ""path"": ""<DualShockGamepad>/start"",
+                    ""path"": ""<Gamepad>/start"",
                     ""interactions"": ""Press"",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -244,7 +261,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""1241d45d-eccd-49ff-b91e-0be01b2ca8e1"",
-                    ""path"": ""<DualShockGamepad>/rightShoulder"",
+                    ""path"": ""<Gamepad>/rightShoulder"",
                     ""interactions"": ""MultiTap"",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -255,7 +272,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""7856bc4d-3c0c-4c56-80a7-d2b1bd2d8559"",
-                    ""path"": ""<DualShockGamepad>/buttonSouth"",
+                    ""path"": ""<Gamepad>/buttonSouth"",
                     ""interactions"": ""MultiTap"",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
@@ -266,7 +283,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""06071ce8-4db2-4e88-aed0-9f927bde3026"",
-                    ""path"": ""<DualShockGamepad>/leftStick"",
+                    ""path"": ""<Gamepad>/leftStick"",
                     ""interactions"": """",
                     ""processors"": ""NormalizeVector2"",
                     ""groups"": ""Playstation"",
@@ -277,11 +294,33 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""94724106-5d37-48f4-89ae-b079b25de1d6"",
-                    ""path"": ""<DualShockGamepad>/dpad"",
+                    ""path"": ""<Gamepad>/dpad"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Playstation"",
                     ""action"": ""Movment"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""77dd2066-031e-4cf5-b43c-7cfe9e657108"",
+                    ""path"": ""<Gamepad>/leftShoulder"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Playstation"",
+                    ""action"": ""FlipJump"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""d3586b9f-0351-4bf8-85b6-c07548e13cbe"",
+                    ""path"": ""<Gamepad>/rightStick"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Playstation"",
+                    ""action"": ""Look"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -312,6 +351,8 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
         m_PlaystationControlls_Menu = m_PlaystationControlls.FindAction("Menu", throwIfNotFound: true);
         m_PlaystationControlls_Boots = m_PlaystationControlls.FindAction("Boots", throwIfNotFound: true);
         m_PlaystationControlls_Movment = m_PlaystationControlls.FindAction("Movment", throwIfNotFound: true);
+        m_PlaystationControlls_FlipJump = m_PlaystationControlls.FindAction("FlipJump", throwIfNotFound: true);
+        m_PlaystationControlls_Look = m_PlaystationControlls.FindAction("Look", throwIfNotFound: true);
     }
 
     ~@PlayerControlls()
@@ -401,6 +442,8 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
     private readonly InputAction m_PlaystationControlls_Menu;
     private readonly InputAction m_PlaystationControlls_Boots;
     private readonly InputAction m_PlaystationControlls_Movment;
+    private readonly InputAction m_PlaystationControlls_FlipJump;
+    private readonly InputAction m_PlaystationControlls_Look;
     /// <summary>
     /// Provides access to input actions defined in input action map "Playstation Controlls".
     /// </summary>
@@ -448,6 +491,14 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
         /// Provides access to the underlying input action "PlaystationControlls/Movment".
         /// </summary>
         public InputAction @Movment => m_Wrapper.m_PlaystationControlls_Movment;
+        /// <summary>
+        /// Provides access to the underlying input action "PlaystationControlls/FlipJump".
+        /// </summary>
+        public InputAction @FlipJump => m_Wrapper.m_PlaystationControlls_FlipJump;
+        /// <summary>
+        /// Provides access to the underlying input action "PlaystationControlls/Look".
+        /// </summary>
+        public InputAction @Look => m_Wrapper.m_PlaystationControlls_Look;
         /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
@@ -501,6 +552,12 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
             @Movment.started += instance.OnMovment;
             @Movment.performed += instance.OnMovment;
             @Movment.canceled += instance.OnMovment;
+            @FlipJump.started += instance.OnFlipJump;
+            @FlipJump.performed += instance.OnFlipJump;
+            @FlipJump.canceled += instance.OnFlipJump;
+            @Look.started += instance.OnLook;
+            @Look.performed += instance.OnLook;
+            @Look.canceled += instance.OnLook;
         }
 
         /// <summary>
@@ -539,6 +596,12 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
             @Movment.started -= instance.OnMovment;
             @Movment.performed -= instance.OnMovment;
             @Movment.canceled -= instance.OnMovment;
+            @FlipJump.started -= instance.OnFlipJump;
+            @FlipJump.performed -= instance.OnFlipJump;
+            @FlipJump.canceled -= instance.OnFlipJump;
+            @Look.started -= instance.OnLook;
+            @Look.performed -= instance.OnLook;
+            @Look.canceled -= instance.OnLook;
         }
 
         /// <summary>
@@ -668,5 +731,19 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnMovment(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "FlipJump" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnFlipJump(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "Look" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnLook(InputAction.CallbackContext context);
     }
 }
