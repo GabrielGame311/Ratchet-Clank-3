@@ -44,7 +44,7 @@ public class Shoutgun : MonoBehaviour
 
         if (IOSController.IosController_ == null)
         {
-            if (GameInput.ShootDown || (GameInput.Pad.Shoot.IsPressed() && weaponAmmo.Ammo > 0))
+            if (GameInput.ShootDown || (GameInput.PadShootHeld && weaponAmmo.Ammo > 0))
             {
                 Shoots();
             }

@@ -16,6 +16,9 @@ public class WeaponSwitcher : MonoBehaviour
     public Transform HackerItem;
     public Transform Hypershot_;
 
+    private const float DrawBuffer = 0.7f; // Så länge väntar trycket på att slaget ska bli klart
+    private float drawTimer;
+
     private void Awake()
     {
         Instance = this;
@@ -56,9 +59,43 @@ public class WeaponSwitcher : MonoBehaviour
         // Skiftnyckel (F eller fyrkant): tas fram och slår med samma tryck
         if (WrenchPressed())
         {
+            drawTimer = 0f;
             WrenchEnable();
             if (Wrench_ != null && Wrench_.TryGetComponent(out Wrench wrench)) wrench.RequestAttack();
+            return;
         }
+
+        UpdateDraw();
+    }
+
+    // Med skiftnyckeln framme tar cirkel eller vänsterklick fram det senaste vapnet
+    void UpdateDraw()
+    {
+        RatchetController ratchet = RatchetController.RatchetController_;
+        bool wrenchOut = Wrench_ != null && Wrench_.gameObject.activeInHierarchy &&
+                         (Hypershot_ == null || !Hypershot_.gameObject.activeInHierarchy);
+
+        // T.ex. skruvuppdrag och lina, där används skiftnyckeln
+        if (!wrenchOut || !HasSelectedWeapon() || (ratchet != null && !ratchet.CanAttack))
+        {
+            drawTimer = 0f;
+            return;
+        }
+
+        drawTimer -= Time.deltaTime;
+        if (GameInput.ShootDown) drawTimer = DrawBuffer;
+        if (drawTimer <= 0f || (ratchet != null && ratchet.AttackLocked)) return;
+
+        drawTimer = 0f;
+        bool swinging = Wrench_.TryGetComponent(out Wrench wrench) && wrench.Isplaying;
+        WeaponSwitch();
+        GameInput.BlockShoot();
+        if (swinging && ratchet != null && ratchet.IsGrounded) ratchet.PlayLocomotion();
+    }
+
+    bool HasSelectedWeapon()
+    {
+        return WeaponSelecter >= 0 && WeaponSelecter < Weapons.Count && Weapons[WeaponSelecter] != null;
     }
 
     bool WrenchPressed()

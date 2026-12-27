@@ -12,6 +12,7 @@ public static class GameInput
 
     static PlayerControlls controls;
     static float lastNearTime = -1f;
+    static int blockedFrame = -1; // Trycket som tog fram vapnet, det skjuter inte
 
     // Statiska värden lever kvar mellan körningar i editorn
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -19,6 +20,7 @@ public static class GameInput
     {
         controls = null;
         lastNearTime = -1f;
+        blockedFrame = -1;
         CinemachineCore.GetInputAxis = CameraAxis;
     }
 
@@ -34,8 +36,26 @@ public static class GameInput
 
     // --- SKJUTA (vänsterklick eller cirkel) ---
 
-    public static bool ShootDown => Time.timeScale > 0f && (Input.GetKeyDown(KeyCode.Mouse0) || Pad.Shoot.WasPressedThisFrame());
-    public static bool ShootHeld => Time.timeScale > 0f && (Input.GetKey(KeyCode.Mouse0) || Pad.Shoot.IsPressed());
+    public static bool ShootDown => Time.timeScale > 0f && ShootPressed && !ShootBlocked;
+    public static bool ShootHeld => Time.timeScale > 0f && (Input.GetKey(KeyCode.Mouse0) || PadHeld) && !ShootBlocked;
+    public static bool PadShootHeld => Time.timeScale > 0f && PadHeld && !ShootBlocked;
+
+    /// <summary>Trycket som pågår skjuter inte, först nästa gör det. Används när knappen tog fram vapnet (WeaponSwitcher.cs).</summary>
+    public static void BlockShoot() { blockedFrame = Time.frameCount; }
+
+    static bool ShootPressed => Input.GetKeyDown(KeyCode.Mouse0) || Pad.Shoot.WasPressedThisFrame();
+    static bool PadHeld => Pad.Shoot.IsPressed();
+
+    static bool ShootBlocked
+    {
+        get
+        {
+            if (blockedFrame < 0) return false;
+            bool held = Input.GetKey(KeyCode.Mouse0) || PadHeld;
+            if (Time.frameCount != blockedFrame && (ShootPressed || !held)) blockedFrame = -1;
+            return blockedFrame >= 0;
+        }
+    }
 
     // --- ANVÄNDA (E eller triangel) ---
 
