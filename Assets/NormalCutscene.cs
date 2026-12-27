@@ -29,7 +29,7 @@ public class NormalCutscene : MonoBehaviour
         {
             if(isTrigger)
             {
-                if (Input.GetKeyDown(KeyCode.E))
+                if (GameInput.InteractDown())
                 {
 
 

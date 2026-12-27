@@ -32,7 +32,7 @@ public class ShipMenu : MonoBehaviour
             Ship_Text.SetActive(true);
 
 
-            if (Input.GetKeyDown(KeyCode.E))
+            if (GameInput.InteractDown())
             {
 
                 if(ItsMenu)

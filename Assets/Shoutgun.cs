@@ -16,16 +16,12 @@ public class Shoutgun : MonoBehaviour
     public Transform spawn;
     public bool IsAmmo = false;
 
-    public InputAction fire;
-     PlayerControlls controls;
-
-     private WeaponAmmos weaponAmmo;
+    private WeaponAmmos weaponAmmo;
 
     private void Start()
     {
 
         weaponAmmo = GetComponent<WeaponAmmos>();
-        controls = new PlayerControlls();
         anime = GameObject.FindGameObjectWithTag("Ratchet").GetComponent<Animator>();
        
         
@@ -35,79 +31,24 @@ public class Shoutgun : MonoBehaviour
 
 
 
-    private void OnEnable()
-    {
-       
-        
-        controls.Enable();
-        fire = controls.PlaystationControlls.Shoot;
-
-        fire.Enable();
-        fire.performed += Fire;
-
-    }
-
     private void OnDisable()
     {
-        fire.Disable();
+        // Pausen mellan skotten avbryts när vapnet läggs undan
+        isfiring = true;
     }
 
 
     void Update()
     {
-       
+        if (!IsAmmo || weaponAmmo == null || !weaponAmmo.enabled) return;
 
-       
-
-
-
-        if (IsAmmo == true)
+        if (IOSController.IosController_ == null)
         {
-
-            if(controls.PlaystationControlls.Shoot.IsPressed())
+            if (GameInput.ShootDown || (GameInput.Pad.Shoot.IsPressed() && weaponAmmo.Ammo > 0))
             {
-                if (isfiring == true)
-                {
-                    if (weaponAmmo != null && weaponAmmo.TryShoot())
-                    {
-                        anime.SetTrigger("Shoot");
-                        particle.Play();
-                        StartCoroutine(shoot());
-                    }
-                }
-
+                Shoots();
             }
-
-            if(GetComponent<WeaponAmmos>().enabled)
-            {
-                if (IOSController.IosController_ == null)
-                {
-                    if (Input.GetKeyDown(KeyCode.Mouse0))
-                    {
-                        Shoots();
-                    }
-                }
-            }
-
-            
-
-
-
-
-
-
         }
-
-
-
-
-
-
-
-
-
-
-
     }
 
     public void Shoots()
@@ -127,26 +68,9 @@ public class Shoutgun : MonoBehaviour
         }
     }
 
-    public void Fire(InputAction.CallbackContext context)
-    {
-       
+    // Kopplas från PlayerInput i inspektorn, knappen läses i Update()
+    public void Fire(InputAction.CallbackContext context) { }
 
-
-       
-        
-            if (isfiring == true)
-            {
-                Debug.Log("We fired");
-                if (weaponAmmo != null && weaponAmmo.TryShoot())
-                {
-                    anime.SetTrigger("Shoot");
-                    particle.Play();
-                    StartCoroutine(shoot());
-                }
-            }
-        
-
-    }
     IEnumerator shoot()
     {
 

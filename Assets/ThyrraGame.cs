@@ -49,7 +49,7 @@ public class ThyrraGame : MonoBehaviour
     {
         if(IsTrigger)
         {
-            if(Input.GetKeyDown(KeyCode.E))
+            if(GameInput.InteractDown())
             {
                 anime.SetTrigger("Talk");
                 

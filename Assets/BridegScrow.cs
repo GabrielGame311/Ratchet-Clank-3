@@ -116,7 +116,7 @@ public class BridegScrow : MonoBehaviour
         if (!IsTrigger || IsScrow) return;
 
         // Starta/avsluta interaktion med E
-        if (Input.GetKeyDown(KeyCode.E) && !isTransitioning)
+        if (GameInput.InteractDown() && !isTransitioning)
         {
             if (isInteracting) StopScrewInteraction();
             else StartCoroutine(AttachWrenchSequence());
@@ -195,7 +195,7 @@ public class BridegScrow : MonoBehaviour
     void HandleScrewProcess()
     {
         // Kan drivas av Mouse0, knapptryck eller mobil UI (Scrowing)
-        if (Input.GetKey(KeyCode.Mouse0) || Input.GetKey(KeyCode.E) || Scrowing)
+        if (GameInput.ShootHeld || Input.GetKey(KeyCode.E) || Scrowing)
         {
             float stepAngle = rotationSpeed * Time.deltaTime;
             currentRotatedAngle += stepAngle;

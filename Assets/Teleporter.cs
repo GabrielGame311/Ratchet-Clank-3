@@ -21,10 +21,10 @@ public class Teleporter : MonoBehaviour
 
     private void OnTriggerStay(Collider other)
     {
-        if (Input.GetKeyDown(KeyCode.E))
+        if (other.tag == "Player")
         {
 
-            if(other.tag == "Player")
+            if (GameInput.InteractDown())
             {
                 StartCoroutine(Delayteleport());
             }

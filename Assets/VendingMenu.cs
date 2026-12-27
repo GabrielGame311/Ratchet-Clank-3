@@ -34,16 +34,20 @@ public class VendingMenu : MonoBehaviour
             anime.SetBool("Vendor", !freeLookCamera.enabled);
         }
 
-        // Stäng shopen med Escape om den är öppen
-        if (isVendingOpen && Input.GetKeyDown(KeyCode.Escape))
+        // Stäng shopen med Escape eller triangel om den är öppen
+        if (isVendingOpen && (Input.GetKeyDown(KeyCode.Escape) || (GameInput.TriangleDown && ToggledFrame != Time.frameCount)))
         {
             ExitVending();
         }
     }
 
+    // Samma tryck på triangel får inte både öppna och stänga
+    public int ToggledFrame { get; private set; } = -1;
+
     public void EnterVending()
     {
         isVendingOpen = true;
+        ToggledFrame = Time.frameCount;
 
         if (freeLookCamera != null) freeLookCamera.enabled = false;
         if (gameData != null) gameData.DisablePlayerDo();
@@ -63,6 +67,7 @@ public class VendingMenu : MonoBehaviour
     {
         Time.timeScale = 1f; // Återuppta spelet
         isVendingOpen = false;
+        ToggledFrame = Time.frameCount;
 
         if (vendingUI != null) vendingUI.SetActive(false);
         if (freeLookCamera != null) freeLookCamera.enabled = true;

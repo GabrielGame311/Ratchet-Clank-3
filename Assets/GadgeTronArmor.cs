@@ -51,14 +51,14 @@ public class GadgeTronArmor : MonoBehaviour
 
             if (!isGadgeTron)
             {
-                if (Input.GetKeyDown(KeyCode.E))
+                if (GameInput.InteractDown())
                 {
                     StartCoroutine(ActivateGadgeTron());
                 }
             }
             else
             {
-                if (Input.GetKeyDown(KeyCode.E))
+                if (GameInput.InteractDown())
                 {
                     GadgeTronExit();
                 }

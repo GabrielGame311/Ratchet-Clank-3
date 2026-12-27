@@ -1,137 +1,113 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Cinemachine;
-using UnityEngine.InputSystem;
 
+/// <summary>
+/// Vapenhjulet. B öppnar och stänger det på tangentbordet, triangel på handkontrollen.
+/// Handkontroll: peka med vänster spak. Vapnet tas fram när triangel släpps, eller med kryss. Cirkel stänger utan att byta.
+/// </summary>
+[DefaultExecutionOrder(1000)] // Efter allt som kan användas med triangel, det går före hjulet
 public class QuickSelect : MonoBehaviour
 {
-    
     public GameObject QuickSelects;
-   
-    private Animator anime;
-    private static bool IsSelect;
-    private GameObject wrench;
-
-
-    PlayerControlls controlls;
-
-
     public CinemachineFreeLook cine;
+
+    private bool isOpen;
+    private bool holdingTriangle; // Samma tryck som öppnade hjulet
+    private float openedTime;
+    private const float TapTime = 0.2f; // Kortare tryck än så lämnar hjulet öppet
+    private WeaponUICanvas wheel;
+    private readonly List<WeaponAmmos> pausedWeapons = new List<WeaponAmmos>();
 
     void Start()
     {
         QuickSelects.SetActive(false);
-
-
-        cine = GameObject.FindObjectOfType<CinemachineFreeLook>();
-
-
-
+        wheel = QuickSelects.GetComponentInChildren<WeaponUICanvas>(true);
+        if (cine == null) cine = FindFirstObjectByType<CinemachineFreeLook>();
     }
 
-
-    private void OnEnable()
-    {
-
-       
-        controlls.PlaystationControlls.Enable();
-
-        
-    }
-
-
-    private void OnDisable()
-    {
-        
-        controlls.PlaystationControlls.Disable();
-    }
-
-
-
-    
-
-
-
-    // Update is called once per frame
     void Update()
     {
-        
-      
-       
-        
-
         if (Input.GetKeyDown(KeyCode.B))
         {
-            if (IsSelect)
-            {
-                //Time.timeScale = 1;
-                
-                MenuMouseLocked.instance.Locked();
-                QuickSelects.SetActive(false);
-                if (GameObject.FindObjectOfType<WeaponAmmos>() != null)
-                {
-                    GameObject.FindObjectOfType<WeaponAmmos>().enabled = true;
-                }
-
-               // cine.enabled = true;
-                IsSelect = false;
-               // GameObject.FindObjectOfType<ThirdPersonCamera>().enabled = true;
-                if (!GameObject.FindObjectOfType<GadgeTronArmor>().isGadgeTron)
-                {
-
-
-                    //Cursor.lockState = CursorLockMode.Locked;
-                   
-                }
-                
-            }
-            else
-            {
-                MenuMouseLocked.instance.Unlocked();
-               // cine.enabled = false;
-                if (GameObject.FindObjectOfType<WeaponAmmos>() != null)
-                {
-                    GameObject.FindObjectOfType<WeaponAmmos>().enabled = false;
-                }
-                 
-                QuickSelects.SetActive(true);
-               // Time.timeScale = 0;
-                IsSelect = true;
-               // GameObject.FindObjectOfType<ThirdPersonCamera>().enabled = false;
-
-
-                if (!GameObject.FindObjectOfType<GadgeTronArmor>().isGadgeTron)
-                {
-
-
-                    // Cursor.lockState = CursorLockMode.Locked;
-
-                }
-            }
+            if (isOpen) Close();
+            else Open(false);
+            return;
         }
 
-        if (Input.GetKeyDown(KeyCode.Alpha1))
+        if (!isOpen)
         {
-            
-
-
-            wrench.SetActive(true);
-            
-        }
-        if (IsSelect == true)
-        {
-           
-
-
-            
-
-           
+            if (Time.timeScale > 0f && GameInput.TriangleDown && !GameInput.NearInteractable) Open(true);
+            return;
         }
 
+        PauseWeapon(); // Vapnet kan ha bytts med ett klick i hjulet
+        UpdatePad();
     }
 
+    void UpdatePad()
+    {
+        PlayerControlls.PlaystationControllsActions pad = GameInput.Pad;
+        if (wheel != null) wheel.Highlight(pad.Movment.ReadValue<Vector2>());
 
-    
-   
+        if (holdingTriangle && !pad.QuickSelect.IsPressed())
+        {
+            // Efter ett kort tryck, eller om spaken inte pekat på något, ligger hjulet kvar
+            holdingTriangle = false;
+            if (Time.unscaledTime - openedTime > TapTime && Confirm()) Close();
+        }
+        else if (pad.Jump.WasPressedThisFrame())
+        {
+            if (Confirm()) Close();
+        }
+        else if (pad.QuickSelect.WasPressedThisFrame())
+        {
+            Confirm();
+            Close();
+        }
+        else if (pad.Shoot.WasPressedThisFrame())
+        {
+            Close();
+        }
+    }
+
+    bool Confirm() { return wheel != null && wheel.ConfirmHighlight(); }
+
+    void Open(bool withPad)
+    {
+        isOpen = true;
+        holdingTriangle = withPad;
+        openedTime = Time.unscaledTime;
+        if (MenuMouseLocked.instance != null) MenuMouseLocked.instance.Unlocked();
+        else Time.timeScale = 0f;
+        PauseWeapon();
+        QuickSelects.SetActive(true);
+    }
+
+    void Close()
+    {
+        isOpen = false;
+        holdingTriangle = false;
+        if (wheel != null) wheel.ClearHighlight();
+        QuickSelects.SetActive(false);
+
+        // Alla vapen, även det man bytte från. Annars går det inte att skjuta med det nästa gång
+        foreach (WeaponAmmos weapon in pausedWeapons)
+        {
+            if (weapon != null) weapon.enabled = true;
+        }
+        pausedWeapons.Clear();
+
+        if (MenuMouseLocked.instance != null) MenuMouseLocked.instance.Locked();
+        else Time.timeScale = 1f;
+    }
+
+    // Vapnet skjuter inte medan hjulet är öppet
+    void PauseWeapon()
+    {
+        WeaponAmmos weapon = FindFirstObjectByType<WeaponAmmos>();
+        if (weapon == null || !weapon.enabled) return;
+        weapon.enabled = false;
+        pausedWeapons.Add(weapon);
+    }
 }

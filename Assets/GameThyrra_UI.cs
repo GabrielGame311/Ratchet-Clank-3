@@ -95,7 +95,7 @@ public class GameThyrra_UI : MonoBehaviour
 
         }
 
-        if (!isThyrraGame && Input.GetKeyDown(KeyCode.E))
+        if (!isThyrraGame && (Input.GetKeyDown(KeyCode.E) || (GameInput.TriangleDown && GameInput.NearInteractable)))
         {
             ResetGame(); // Endast från ett ställe!
         }
