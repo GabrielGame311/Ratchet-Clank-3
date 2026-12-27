@@ -573,10 +573,10 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 8aa05d2ae7280fb49a28a7651da90863, type: 3}
+  m_Resource: {fileID: 8300000, guid: 0fe789dd0365e914fa52653d6c6ae5e6, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.6
-  m_Pitch: 1
+  m_Pitch: 0.92
   Loop: 0
   Mute: 0
   Spatialize: 0
@@ -701,6 +701,8 @@ MonoBehaviour:
   animeWrench: {fileID: 4605982332473121482}
   wrnechsound: {fileID: 2657457301484422928}
   hitSound: {fileID: 469211665564927512}
+  slamSound: {fileID: 8300000, guid: 0a739c3bd5ab63743908f3f184c40af6, type: 3}
+  swingPitch: {x: 0.9, y: 1.05}
   particleSplash: {fileID: 2287357521623586535}
   enemyLayer:
     serializedVersion: 2
@@ -7438,10 +7440,10 @@ MonoBehaviour:
   reticleScale: {x: 10, y: 10, z: 10}
   targetLayers:
     serializedVersion: 2
-    m_Bits: 129
+    m_Bits: 193
   groundOffset: 0.1
-  "minSiktAvst\xE5nd": 1
-  "maxSiktAvst\xE5nd": 10
+  enemyAngle: 20
+  smoothness: 18
 --- !u!114 &5763765810039773392
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27600,6 +27602,13 @@ MonoBehaviour:
   StartJump: 0
   glideDescentSpeed: 1.5
   glideSmoothness: 8
+  jumpSound: {fileID: 8300000, guid: 338fd55d169dfc146adb2243b3ab20f5, type: 3}
+  jumpVolume: 0.3
+  doubleJumpSound: {fileID: 8300000, guid: 08b284f5d6f6ec24bba6d9f67318ac06, type: 3}
+  doubleJumpVolume: 0.4
+  landSound: {fileID: 8300000, guid: 1515dfddff20b14459867d5133a0e4e7, type: 3}
+  landVolume: 0.8
+  soundPitch: 0.92
   lastClickTime: 0
   isClimbing: 0
   climbCooldown: 0
@@ -28752,6 +28761,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   anime: {fileID: 8904017238588784911}
+  flySound: {fileID: 8300000, guid: faaf5a0ed7f94cd19ed5ea3b8ef59066, type: 3}
+  flyVolume: 0.35
+  flyPitch: 0.92
 --- !u!1 &7451464925425929810
 GameObject:
   m_ObjectHideFlags: 0
@@ -36903,7 +36915,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: aa006dea976bf8e43ab3ba8bd89bf186, type: 3}
+  m_Sprite: {fileID: 21300000, guid: fdb7ef3eb53f4a238c1d8622a61f8bed, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -44641,10 +44653,10 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 8aa05d2ae7280fb49a28a7651da90863, type: 3}
+  m_Resource: {fileID: 8300000, guid: 0fe789dd0365e914fa52653d6c6ae5e6, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.6
-  m_Pitch: 1
+  m_Pitch: 0.92
   Loop: 0
   Mute: 0
   Spatialize: 0
@@ -45338,10 +45350,10 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 8aa05d2ae7280fb49a28a7651da90863, type: 3}
+  m_Resource: {fileID: 8300000, guid: 0fe789dd0365e914fa52653d6c6ae5e6, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.6
-  m_Pitch: 1
+  m_Pitch: 0.92
   Loop: 0
   Mute: 0
   Spatialize: 0

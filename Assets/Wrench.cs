@@ -16,6 +16,10 @@ public class Wrench : MonoBehaviour
     public Animator animeWrench; // Wrench Animator
     public AudioSource wrnechsound;
     public AudioSource hitSound;
+    [Tooltip("När hyperslaget träffar marken. Tom = samma ljud som ett vanligt slag")]
+    public AudioClip slamSound;
+    [Tooltip("Tonhöjden varierar mellan de här värdena, som i originalet")]
+    public Vector2 swingPitch = new Vector2(0.9f, 1.05f);
     public ParticleSystem particleSplash;
     public LayerMask enemyLayer;
 
@@ -326,7 +330,8 @@ public class Wrench : MonoBehaviour
                 landed = true;
                 anime.SetFloat(HyperSpeedParameter, 1f);
                 anime.CrossFadeInFixedTime(HyperState, 0.03f, 0, HyperImpactStart);
-                if (wrnechsound) wrnechsound.Play();
+                if (wrnechsound && slamSound) wrnechsound.PlayOneShot(slamSound);
+                else if (wrnechsound) wrnechsound.Play();
             }
             else if (!slamming && moveTime >= HyperWindup)
             {
@@ -538,7 +543,11 @@ public class Wrench : MonoBehaviour
 
     void PlaySwingEffects()
     {
-        if (wrnechsound) wrnechsound.Play();
+        if (wrnechsound)
+        {
+            wrnechsound.pitch = Random.Range(swingPitch.x, swingPitch.y);
+            wrnechsound.Play();
+        }
         if (animeWrench) animeWrench.SetTrigger("Hit");
     }
 

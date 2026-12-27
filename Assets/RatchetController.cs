@@ -66,6 +66,16 @@ public class RatchetController : MonoBehaviour
     public float glideDescentSpeed = 1.5f;
     public float glideSmoothness = 8f;
 
+    [Header("Ljud (helikopterns ljud ligger i HelikopterController)")]
+    public AudioClip jumpSound;
+    [Range(0f, 1f)] public float jumpVolume = 0.3f;
+    public AudioClip doubleJumpSound;
+    [Range(0f, 1f)] public float doubleJumpVolume = 0.4f;
+    public AudioClip landSound;
+    [Range(0f, 1f)] public float landVolume = 0.8f;
+    [Tooltip("Originalspelet spelar ljuden lite långsammare än ljudfilerna")]
+    public float soundPitch = 0.92f;
+
     [Header("Charge Boots")]
     public float bootsspeed = 15f;
     public float bootsDuration = 2f;
@@ -160,6 +170,7 @@ public class RatchetController : MonoBehaviour
     Vector3 lungeVelocity;
     float lungeTimer;
     float slamSpeed;
+    AudioSource movementAudio;
     public bool AttackLocked => attackLocked;
     public bool HasMoveInput => moveInput != Vector3.zero;
     public Vector3 MoveInput => moveInput;
@@ -169,6 +180,12 @@ public class RatchetController : MonoBehaviour
         controls = new PlayerControlls();
         MyController = GetComponent<CharacterController>();
         orginalStepOffset = MyController.stepOffset;
+
+        // Egen källa, så att hopp och landning inte ändrar tonhöjden på spelarens andra ljud
+        movementAudio = gameObject.AddComponent<AudioSource>();
+        movementAudio.playOnAwake = false;
+        movementAudio.spatialBlend = 0f;
+        movementAudio.pitch = soundPitch;
     }
 
     private void OnEnable() { controls.PlaystationControlls.Enable(); }
@@ -179,6 +196,7 @@ public class RatchetController : MonoBehaviour
         planarVelocity = Vector3.zero;
         EndAttack();
         LeaveWall();
+        StopHelicopter();
         zipline = null;
     }
 
@@ -260,6 +278,7 @@ public class RatchetController : MonoBehaviour
 
         if (!CanMove || !MyController.enabled)
         {
+            StopHelicopter();
             planarVelocity = Vector3.zero;
             jumpBufferTimer = 0f;
             externalJumpRequest = false;
@@ -377,6 +396,7 @@ public class RatchetController : MonoBehaviour
 
             doubleJumpAnimTimer = DoubleJumpAnimTime;
             PlayState(DoubleJumpState, 0.05f, DoubleJumpAnimStart);
+            PlaySound(doubleJumpSound, doubleJumpVolume);
         }
     }
 
@@ -402,6 +422,7 @@ public class RatchetController : MonoBehaviour
         }
 
         PlayState(JumpState, 0.05f, JumpAnimStart);
+        PlaySound(jumpSound, jumpVolume);
     }
 
     void Launch(float speed, bool cuttable)
@@ -439,6 +460,7 @@ public class RatchetController : MonoBehaviour
 
         if (anime.HasState(0, WallJumpState)) PlayState(WallJumpState, 0.05f, WallJumpAnimStart);
         else PlayState(JumpState, 0.05f, JumpAnimStart);
+        PlaySound(jumpSound, jumpVolume);
     }
 
     void LeaveWall()
@@ -583,6 +605,7 @@ public class RatchetController : MonoBehaviour
         doublejump = true;
         airTime = MinLandingAirTime;
         PlayState(JumpState, 0.08f, JumpAnimStart);
+        PlaySound(jumpSound, jumpVolume);
     }
 
     void HandleHelicopter()
@@ -593,6 +616,14 @@ public class RatchetController : MonoBehaviour
 
         if (HelikopterController.Instance != null)
             HelikopterController.Instance.StartHelikopter(ISHelikopter);
+    }
+
+    // Annars snurrar rotorn vidare när spelaren låses eller stängs av mitt i flygningen
+    void StopHelicopter()
+    {
+        if (!ISHelikopter) return;
+        ISHelikopter = false;
+        if (HelikopterController.Instance != null) HelikopterController.Instance.StartHelikopter(false);
     }
 
     // --- FÖRFLYTTNING ---
@@ -690,7 +721,11 @@ public class RatchetController : MonoBehaviour
 
         if (grounded)
         {
-            if (!wasGrounded && airTime > MinLandingAirTime && Gravity > 0f) PlayLanding();
+            if (!wasGrounded && airTime > MinLandingAirTime && Gravity > 0f)
+            {
+                PlayLanding();
+                if (slamSpeed <= 0f) PlaySound(landSound, landVolume); // Hyperslaget har ett eget ljud
+            }
             airTime = 0f;
             fallAnimPlayed = false;
         }
@@ -720,6 +755,7 @@ public class RatchetController : MonoBehaviour
             isClimbing = false;
             climbCooldown = 0.3f;
             Launch(JumpSpeed, true);
+            PlaySound(jumpSound, jumpVolume);
             doublejump = true;
             return;
         }
@@ -795,6 +831,11 @@ public class RatchetController : MonoBehaviour
         int state = info.shortNameHash;
         return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState
             || state == WallHoldState || state == WallJumpState || state == ZiplineState;
+    }
+
+    void PlaySound(AudioClip clip, float volume)
+    {
+        if (clip != null) movementAudio.PlayOneShot(clip, volume);
     }
 
     void PlayState(int state, float fade, float startTime = 0f)

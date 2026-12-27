@@ -125,6 +125,10 @@ public class WeaponSwitcher : MonoBehaviour
 
     public void DeactivateWeapons()
     {
+        // Siktet hör till vapnen och försvinner med dem
+        UISight3D sight = FindObjectOfType<UISight3D>();
+        if (sight != null) sight.UseSight(-1);
+
         foreach (Transform weapon in Weapons)
         {
             if (weapon != null)

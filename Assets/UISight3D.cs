@@ -40,7 +40,7 @@ public class UISight3D : MonoBehaviour
         }
 
         // Activate the selected sight
-        if (SightActive >= 0 && SightActive < sight3D.Length)
+        if (SightActive >= 0 && SightActive < sight3D.Length && sight3D[SightActive] != null)
         {
             sight3D[SightActive].SetActive(true);
             Sight_ID = SightActive;
