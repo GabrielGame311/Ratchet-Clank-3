@@ -172,18 +172,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f8cad86b5ea3e643b8677b49c51c038, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  endPoint: {fileID: 0}
-  startPoint: {fileID: 0}
+  dropPoint: {fileID: 0}
+  exitWayPoint: {fileID: 0}
   finalTurnDirection: 1
   finalExitDistance: 150
   accelerationRate: 15
   maxExitSpeed: 45
-  moveSpeed: 20
+  entrySpeed: 35
   turnSpeed: 3
   bankingAmount: 35
+  brakeOvershootAmount: 4
+  brakeSettleSpeed: 3
   enemyPrefabs: []
   spawnPoint: {fileID: 8009848273865231362}
   timeBetweenEnemies: 1.5
+  enemyLaunchForce: 14
+  scaleUpDuration: 0.5
+  startScaleFactor: 0.15
+  thrusterParticles: []
 --- !u!82 &4560015121239801616
 AudioSource:
   m_ObjectHideFlags: 0
@@ -195,9 +201,9 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: bf0fd976db7f1024ab8f12d8ab7df31e, type: 3}
+  m_Resource: {fileID: 8300000, guid: 5905ac19e2234100923a0f194e57f03a, type: 3}
   m_PlayOnAwake: 1
-  m_Volume: 1
+  m_Volume: 0.6
   m_Pitch: 1
   Loop: 1
   Mute: 0
@@ -205,8 +211,8 @@ AudioSource:
   SpatializePostEffects: 0
   Priority: 128
   DopplerLevel: 1
-  MinDistance: 10
-  MaxDistance: 500
+  MinDistance: 5
+  MaxDistance: 40
   Pan2D: 0
   rolloffMode: 1
   BypassEffects: 0
