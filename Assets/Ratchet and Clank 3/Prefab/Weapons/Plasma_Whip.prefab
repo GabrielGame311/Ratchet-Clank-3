@@ -18,7 +18,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &6845177589615032573
 Transform:
   m_ObjectHideFlags: 0
@@ -4955,6 +4955,7 @@ GameObject:
   - component: {fileID: 7909118690601892963}
   - component: {fileID: 8451085448402866908}
   - component: {fileID: 8451085448402866905}
+  - component: {fileID: 5316402871193046628}
   - component: {fileID: 334494391128060644}
   m_Layer: 0
   m_Name: Plasma_Whip
@@ -5058,6 +5059,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 23601caf4d327f74b87903850327b5b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  damage: 50
+  reach: 4.5
+  sweepAngle: 90
+  hitHeight: 1.6
+  autoAimAngle: 30
+  wallLayers:
+    serializedVersion: 2
+    m_Bits: 192
+  lashMaterial: {fileID: 2100000, guid: eb85176620f55aa469a46aca85856e61, type: 2}
+  lashColor: {r: 0.45, g: 0.35, b: 1, a: 1}
+  lashWidth: 0.35
+  tipOffset: {x: -0.0095, y: -0.0046, z: -0.0019}
+  swingSound: {fileID: 8300000, guid: c4e286f000ac5cb4f892fa3d2c55f8b6, type: 3}
+  swingVolume: 0.7
+  hitSound: {fileID: 8300000, guid: 1047d3bc981ee5a40b9b2e7221e3e5ff, type: 3}
+  hitVolume: 0.6
+--- !u!114 &5316402871193046628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8557448401062845878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2e17ca24241a1442ad8e15a1bbfc2ab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  maxAmmo: 25
+  ammo: 25
+  havePrice: 10
+  isGun: 0
+  standStillTime: 0
+  shootState: 
 --- !u!114 &334494391128060644
 MonoBehaviour:
   m_ObjectHideFlags: 0

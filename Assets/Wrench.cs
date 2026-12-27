@@ -486,8 +486,8 @@ public class Wrench : MonoBehaviour
         }
     }
 
-    /// <summary>Det nyckeln kan slå på: lådor och levande fiender.</summary>
-    static Component FindTarget(Collider other)
+    /// <summary>Det nyckeln och Plasma Whip kan slå på: lådor och levande fiender.</summary>
+    public static Component FindTarget(Collider other)
     {
         EnemiesHealth enemy = other.GetComponentInParent<EnemiesHealth>();
         if (enemy != null) return enemy.health > 0 ? enemy : null;
@@ -500,7 +500,7 @@ public class Wrench : MonoBehaviour
         return null;
     }
 
-    static void ApplyHit(Component target, int amount)
+    public static void ApplyHit(Component target, int amount)
     {
         switch (target)
         {

@@ -79,6 +79,14 @@ public class RatchetController : MonoBehaviour
     [Header("Charge Boots")]
     public float bootsspeed = 15f;
     public float bootsDuration = 2f;
+    [Tooltip("Så länge efter att skorna slocknat blir hoppet fortfarande ett bootshopp")]
+    public float bootsJumpGrace = 0.25f;
+    [Tooltip("Hopp rakt fram: ett långt flygsprång")]
+    public float bootsJumpSpeed = 14f;
+    public float bootsJumpHeightMultiple = 0.95f;
+    [Tooltip("Styr åt sidan eller bakåt och hoppa direkt: volt åt det hållet")]
+    public float bootsFlipSpeed = 10f;
+    public float bootsFlipHeightMultiple = 1.1f;
 
     [Header("Klättring")]
     public float climbHorizontalSpeed = 3f;
@@ -112,6 +120,12 @@ public class RatchetController : MonoBehaviour
     const float LandAnimStart = 0.2f;
     const float WallJumpAnimStart = 0.12f;
 
+    const float FlipTime = 0.55f;         // Så länge pågår volten, sedan går det att styra igen
+    const float BootsLeapTime = 0.6f;
+    const float FlipSideAngle = 30f;      // Styr man mer än så här åt sidan blir det en sidovolt
+    const float FlipBackAngle = 135f;
+    const float BootsHeadingSpeed = 2.5f; // Hur snabbt "rakt fram" följer med när man svänger med skorna
+
     static readonly int JumpState = Animator.StringToHash("Jump1");
     static readonly int DoubleJumpState = Animator.StringToHash("DuobleJump");
     static readonly int FallState = Animator.StringToHash("Fall");
@@ -123,6 +137,11 @@ public class RatchetController : MonoBehaviour
     static readonly int WallHoldState = Animator.StringToHash("WallHold");
     static readonly int WallJumpState = Animator.StringToHash("WallJump");
     static readonly int ZiplineState = Animator.StringToHash("Zipline");
+    static readonly int BootsLeapState = Animator.StringToHash("BootsLeap");
+    static readonly int FlipLeftState = Animator.StringToHash("FlipLeft");
+    static readonly int FlipRightState = Animator.StringToHash("FlipRight");
+    static readonly int FlipBackState = Animator.StringToHash("FlipBack");
+    static readonly int WhipAirState = Animator.StringToHash("WhipAir");
 
     Vector3 moveInput;       // Styrriktning i världen, längd 0-1
     float climbInput;
@@ -134,6 +153,7 @@ public class RatchetController : MonoBehaviour
     public bool IsGrounded => grounded; // CameraFreeLokController.cs
     bool canCutJump;
     bool isLongJump;
+    float longJumpTopSpeed;
     float coyoteTimer;
     float jumpBufferTimer;
     float airTime;
@@ -165,7 +185,14 @@ public class RatchetController : MonoBehaviour
     Renderer wrenchModel;
     public bool IsOnZipline => zipline != null;
 
-    // Styrs av Wrench.cs medan ett slag pågår
+    Vector3 bootsHeading;      // Riktningen skorna haft den senaste stunden
+    float bootsGraceTimer;
+    float flipTimer;
+    bool flipping;             // Tittar åt samma håll under hela volten
+
+    float shootTimer;          // Står stilla och skjuter (WeaponAmmos.cs)
+
+    // Styrs av Wrench.cs och PlasmaWheep.cs medan ett slag pågår
     bool attackLocked;
     Vector3 lungeVelocity;
     float lungeTimer;
@@ -174,6 +201,8 @@ public class RatchetController : MonoBehaviour
     public bool AttackLocked => attackLocked;
     public bool HasMoveInput => moveInput != Vector3.zero;
     public Vector3 MoveInput => moveInput;
+    /// <summary>Hoppknappen är tryckt men hoppet väntar på att ett slag ska släppa.</summary>
+    public bool JumpWaiting => jumpBufferTimer > 0f && grounded;
 
     private void Awake()
     {
@@ -198,6 +227,8 @@ public class RatchetController : MonoBehaviour
         LeaveWall();
         StopHelicopter();
         zipline = null;
+        shootTimer = 0f;
+        bootsGraceTimer = 0f;
     }
 
     void Start()
@@ -224,7 +255,8 @@ public class RatchetController : MonoBehaviour
     public void BeginGroundAttack(Vector3 direction, float speed, float duration)
     {
         attackLocked = true;
-        Boots = false;
+        StopBoots();
+        shootTimer = 0f;
         slamSpeed = 0f;
         jumpBufferTimer = 0f;
         transform.rotation = Quaternion.LookRotation(direction);
@@ -238,7 +270,7 @@ public class RatchetController : MonoBehaviour
     {
         attackLocked = true;
         LeaveWall();
-        Boots = false;
+        StopBoots();
         slamSpeed = 0f;
         lungeTimer = 0f;
         canCutJump = false;
@@ -264,7 +296,33 @@ public class RatchetController : MonoBehaviour
     public void PlayLocomotion()
     {
         if (!grounded) { fallAnimPlayed = true; PlayState(FallState, 0.15f); }
-        else if (moveInput != Vector3.zero) PlayState(RunState, 0.12f);
+        else if (moveInput != Vector3.zero) PlayState(anime.GetBool("Gun") ? RunGunState : RunState, 0.12f);
+    }
+
+    // --- SKJUTA STILLASTÅENDE (WeaponAmmos.cs) ---
+
+    /// <summary>
+    /// Stannar Ratchet en stund medan han skjuter med ett tungt vapen. Han kan fortfarande vrida sig, och ett hopp avbryter.
+    /// Returnerar false i luften och när han är upptagen, då spelas ingen skjutanimation.
+    /// </summary>
+    public bool StopToShoot(float duration, string state)
+    {
+        if (!CanAttack || attackLocked || !grounded) return false;
+
+        StopBoots();
+        shootTimer = duration;
+        if (anime == null || !anime.HasState(0, Animator.StringToHash(state))) return false;
+        PlayState(Animator.StringToHash(state), 0.05f);
+        return true;
+    }
+
+    void UpdateShooting()
+    {
+        if (shootTimer <= 0f) return;
+
+        shootTimer -= Time.deltaTime;
+        if (!grounded) shootTimer = 0f;
+        else if (shootTimer <= 0f) PlayLocomotion();
     }
 
     // Kopplas från PlayerInput i inspektorn, rörelsen läses i ReadInput()
@@ -284,6 +342,8 @@ public class RatchetController : MonoBehaviour
             externalJumpRequest = false;
             LeaveWall();
             zipline = null;
+            shootTimer = 0f;
+            bootsGraceTimer = 0f;
             return;
         }
 
@@ -304,6 +364,7 @@ public class RatchetController : MonoBehaviour
             anime.SetFloat("ClimbSpeed", 0);
 
             UpdateGroundState();
+            UpdateShooting();
             HandleBoots();
             HandleJump();
             HandleHelicopter();
@@ -402,6 +463,12 @@ public class RatchetController : MonoBehaviour
 
     void GroundJump(bool cuttable)
     {
+        if (Boots || bootsGraceTimer > 0f)
+        {
+            BootsJump();
+            return;
+        }
+
         if (crouchHeld && moveInput != Vector3.zero)
         {
             Vector3 direction = moveInput.normalized;
@@ -409,6 +476,7 @@ public class RatchetController : MonoBehaviour
             planarVelocity = direction * Mathf.Max(longJumpSpeed, planarVelocity.magnitude);
             Launch(JumpSpeed * longJumpHeightMultiple, false);
             isLongJump = true;
+            longJumpTopSpeed = longJumpSpeed;
             doublejump = false;
         }
         else if (crouchHeld)
@@ -425,8 +493,42 @@ public class RatchetController : MonoBehaviour
         PlaySound(jumpSound, jumpVolume);
     }
 
+    /// <summary>Hopp med Charge Boots: flygsprång rakt fram, eller en volt åt sidan eller bakåt om man just styrt om.</summary>
+    void BootsJump()
+    {
+        Vector3 heading = bootsHeading;
+        Vector3 direction = moveInput != Vector3.zero ? moveInput.normalized : transform.forward;
+        float angle = Vector3.SignedAngle(heading, direction, Vector3.up);
+        bool flip = Mathf.Abs(angle) > FlipSideAngle && anime.HasState(0, FlipLeftState);
+        StopBoots();
+
+        Launch(JumpSpeed * (flip ? bootsFlipHeightMultiple : bootsJumpHeightMultiple), false);
+        longJumpTopSpeed = flip ? bootsFlipSpeed : bootsJumpSpeed;
+        planarVelocity = direction * longJumpTopSpeed;
+        isLongJump = true;
+        keepsMomentum = true;
+        doublejump = false;
+        airTime = 0f;
+
+        int state = BootsLeapState;
+        wallTurn = 0f;
+        flipping = flip;
+        if (flip)
+        {
+            bool back = Mathf.Abs(angle) > FlipBackAngle;
+            state = back ? FlipBackState : angle < 0f ? FlipLeftState : FlipRightState;
+            wallTurn = back ? 180f : Mathf.Sign(angle) * 90f; // Han tittar framåt och far åt sidan
+        }
+
+        flipTimer = doubleJumpAnimTimer = flip ? FlipTime : BootsLeapTime;
+        if (!anime.HasState(0, state)) PlayState(JumpState, 0.05f, JumpAnimStart);
+        else PlayState(state, 0.05f, flip ? DoubleJumpAnimStart : 0f);
+        PlaySound(doubleJumpSound, doubleJumpVolume);
+    }
+
     void Launch(float speed, bool cuttable)
     {
+        shootTimer = 0f;
         _directionY = speed;
         canCutJump = cuttable;
         grounded = false;
@@ -455,7 +557,7 @@ public class RatchetController : MonoBehaviour
         wallTurn = Vector3.SignedAngle(transform.forward, away, Vector3.up);
         if (wallTurn < -90f) wallTurn += 360f;
         doublejump = false;
-        Boots = false;
+        StopBoots();
         airTime = 0f;
 
         if (anime.HasState(0, WallJumpState)) PlayState(WallJumpState, 0.05f, WallJumpAnimStart);
@@ -467,6 +569,8 @@ public class RatchetController : MonoBehaviour
     {
         onWall = false;
         keepsMomentum = false;
+        flipping = false;
+        flipTimer = 0f;
         wallHoldUsed = false;
         wallTouchTimer = 0f;
         earlyWallJumpTimer = 0f;
@@ -505,7 +609,7 @@ public class RatchetController : MonoBehaviour
             wallHoldUsed = true;
             keepsMomentum = false;
             isLongJump = false;
-            Boots = false;
+            StopBoots();
             canCutJump = false;
             wallHoldTimer = wallHoldTime;
             fallAnimPlayed = true;
@@ -533,7 +637,7 @@ public class RatchetController : MonoBehaviour
         planarVelocity = Vector3.zero;
         _directionY = 0f;
         jumpBufferTimer = 0f;
-        Boots = false;
+        StopBoots();
         IsJump = false;
         isLongJump = false;
         canCutJump = false;
@@ -633,12 +737,18 @@ public class RatchetController : MonoBehaviour
         float dt = Time.deltaTime;
 
         // Efter ett vägghopp eller en lina flyger han rakt fram tills man styrt om
-        bool freeFlight = keepsMomentum && (airTime < wallJumpLockTime || moveInput == Vector3.zero);
+        bool freeFlight = keepsMomentum && (airTime < wallJumpLockTime || flipTimer > 0f || moveInput == Vector3.zero);
+        flipTimer -= dt;
 
         if (onWall)
         {
             // Händerna och foten mot väggen
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-wallNormal),
+                1f - Mathf.Exp(-WallFaceSpeed * dt));
+        }
+        else if (freeFlight && flipping)
+        {
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(planarVelocity) * Quaternion.Euler(0f, -wallTurn, 0f),
                 1f - Mathf.Exp(-WallFaceSpeed * dt));
         }
         else if (freeFlight)
@@ -666,13 +776,17 @@ public class RatchetController : MonoBehaviour
         {
             // Farten från avstampet behålls
         }
+        else if (shootTimer > 0f)
+        {
+            planarVelocity = Vector3.MoveTowards(planarVelocity, Vector3.zero, groundAcceleration * dt);
+        }
         else if (Boots)
         {
             planarVelocity = transform.forward * (bootsspeed + Speed * moveInput.magnitude);
         }
         else
         {
-            float topSpeed = isLongJump ? longJumpSpeed : Speed;
+            float topSpeed = isLongJump ? longJumpTopSpeed : Speed;
             float acceleration = grounded ? groundAcceleration : airAcceleration;
             planarVelocity = Vector3.MoveTowards(planarVelocity, moveInput * topSpeed, acceleration * dt);
         }
@@ -741,7 +855,8 @@ public class RatchetController : MonoBehaviour
         _directionY = 0f;
         planarVelocity = Vector3.zero;
         grounded = false;
-        Boots = false;
+        StopBoots();
+        shootTimer = 0f;
         ISHelikopter = false;
         externalJumpRequest = false;
         jumpBufferTimer = 0f;
@@ -774,8 +889,11 @@ public class RatchetController : MonoBehaviour
 
     void HandleBoots()
     {
-        if (Input.GetKeyDown(KeyCode.LeftShift) && !attackLocked)
+        bootsGraceTimer -= Time.deltaTime;
+
+        if (Input.GetKeyDown(KeyCode.LeftShift) && !attackLocked && shootTimer <= 0f)
         {
+            if (!Boots) bootsHeading = transform.forward;
             Boots = true;
             lastClickTime = bootsDuration;
         }
@@ -783,8 +901,22 @@ public class RatchetController : MonoBehaviour
         if (Boots)
         {
             lastClickTime -= Time.deltaTime;
-            if (lastClickTime < 0f) Boots = false;
+            if (lastClickTime < 0f)
+            {
+                Boots = false;
+                bootsGraceTimer = bootsJumpGrace;
+            }
         }
+
+        // Släpar efter lite i svängarna, så att ett hopp direkt efter en sväng räknas som ett sidohopp
+        if (Boots || bootsGraceTimer > 0f)
+            bootsHeading = Vector3.Slerp(bootsHeading, transform.forward, 1f - Mathf.Exp(-BootsHeadingSpeed * Time.deltaTime));
+    }
+
+    void StopBoots()
+    {
+        Boots = false;
+        bootsGraceTimer = 0f;
     }
 
     void UpdateBootsEffects()
@@ -801,7 +933,7 @@ public class RatchetController : MonoBehaviour
         bool falling = !grounded && !isClimbing && !IsOnZipline && _directionY < 0f;
 
         // I vatten (gravity = false) styr Run simanimationen även utan markkontakt
-        anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && !attackLocked && (grounded || !gravity));
+        anime.SetBool("Run", moveInput != Vector3.zero && !isClimbing && !attackLocked && shootTimer <= 0f && (grounded || !gravity));
         anime.SetBool("IsGrounded", grounded);
         anime.SetBool("IsJumping", IsJump && !grounded && _directionY > -1f);
         anime.SetBool("ItsFalling", falling && (!IsJump || airTime > JumpAnimAirTime));
@@ -830,7 +962,8 @@ public class RatchetController : MonoBehaviour
         AnimatorStateInfo info = anime.IsInTransition(0) ? anime.GetNextAnimatorStateInfo(0) : anime.GetCurrentAnimatorStateInfo(0);
         int state = info.shortNameHash;
         return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState
-            || state == WallHoldState || state == WallJumpState || state == ZiplineState;
+            || state == WallHoldState || state == WallJumpState || state == ZiplineState || state == BootsLeapState
+            || state == FlipLeftState || state == FlipRightState || state == FlipBackState || state == WhipAirState;
     }
 
     void PlaySound(AudioClip clip, float volume)
