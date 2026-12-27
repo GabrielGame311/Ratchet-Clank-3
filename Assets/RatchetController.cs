@@ -241,6 +241,9 @@ public class RatchetController : MonoBehaviour
         MyController = GetComponent<CharacterController>();
         orginalStepOffset = MyController.stepOffset;
 
+        // I vattnet är gravity av (Swiming.cs). Ett kvarglömt kryss i scenen spärrar annars slag, crouch och vägghopp
+        if (gravity) isSwimming = false;
+
         // Egen källa, så att hopp och landning inte ändrar tonhöjden på spelarens andra ljud
         movementAudio = gameObject.AddComponent<AudioSource>();
         movementAudio.playOnAwake = false;
@@ -282,6 +285,16 @@ public class RatchetController : MonoBehaviour
     // --- SLAG (Wrench.cs) ---
 
     public bool CanAttack => enabled && CanMove && MyController.enabled && !IsOnZipline && !isClimbing && !isSwimming && gravity && Gravity > 0f;
+
+    /// <summary>Vad som gör att CanAttack är false, för felsökning i Console.</summary>
+    public string AttackBlockReason =>
+        !enabled ? "RatchetController är avstängd" :
+        !CanMove ? "CanMove är av" :
+        !MyController.enabled ? "CharacterController är avstängd" :
+        IsOnZipline ? "han åker på linan" :
+        isClimbing ? "isClimbing är på" :
+        isSwimming ? "isSwimming är på" :
+        !gravity || Gravity <= 0f ? "gravitationen är av" : "";
 
     /// <summary>Låser styrningen och kliver framåt, som när Ratchet slår på marken.</summary>
     public void BeginGroundAttack(Vector3 direction, float speed, float duration)

@@ -152,6 +152,7 @@ public class Wrench : MonoBehaviour
         // T.ex. död, skruvuppdrag eller klättring
         if (!controller.CanAttack)
         {
+            if (bufferTimer > 0f) Debug.LogWarning("[Wrench] Kan inte slå: " + controller.AttackBlockReason);
             if (flight != Flight.InHand) ReturnToHand();
             StopMove();
             bufferTimer = 0f;
