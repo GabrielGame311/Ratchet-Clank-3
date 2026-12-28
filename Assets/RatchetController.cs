@@ -85,15 +85,28 @@ public class RatchetController : MonoBehaviour
     public float bootsDuration = 2f;
     [Tooltip("Så länge efter att skorna slocknat blir hoppet fortfarande ett bootshopp")]
     public float bootsJumpGrace = 0.25f;
+    [Tooltip("Så länge hukar han sig medan skorna tänds")]
+    public float bootsStartTime = 0.12f;
+    public float bootsAcceleration = 160f;
     [Tooltip("Dubbelklick på R1 startar skorna. Så lång tid får det gå mellan klicken")]
     public float bootsDoubleTapTime = 0.3f;
+    public AudioClip bootsStartSound;
+    [Range(0f, 1f)] public float bootsStartVolume = 0.4f;
+    public AudioClip bootsLoopSound;
+    [Range(0f, 1f)] public float bootsLoopVolume = 0.25f;
 
-    [Header("Volthopp (hopp med skorna, L1 + hopp, eller crouch + hopp åt sidan)")]
+    [Header("Skott med tunga vapen (WeaponAmmos.cs)")]
+    [Tooltip("Hur länge farten hänger kvar när han skjuter. Högre värde = han glider längre")]
+    public float shootSlideTime = 0.25f;
+    [Tooltip("Så länge efter skottet blir hoppet ett volthopp åt det håll man styr")]
+    public float shootJumpWindow = 0.7f;
+
+    [Header("Volthopp (hopp med skorna, efter ett skott, L1 + hopp, eller crouch + hopp åt sidan)")]
     [Tooltip("Fart rakt fram")]
     public float bootsJumpSpeed = 14f;
     public float bootsJumpHeightMultiple = 1.3f;
     [Tooltip("Fart åt sidan och bakåt")]
-    public float bootsFlipSpeed = 10f;
+    public float bootsFlipSpeed = 12.5f;
     public float bootsFlipHeightMultiple = 1.3f;
     [Tooltip("Så länge efter ett klick på L1 blir hoppet ett volthopp")]
     public float flipTapTime = 0.4f;
@@ -147,6 +160,7 @@ public class RatchetController : MonoBehaviour
     static readonly int DoubleJumpState = Animator.StringToHash("DuobleJump");
     static readonly int FallState = Animator.StringToHash("Fall");
     static readonly int FlyState = Animator.StringToHash("FlyingAnime");
+    static readonly int LongJumpState = Animator.StringToHash("LongJump");
     static readonly int LandState = Animator.StringToHash("JumpLandex");
     static readonly int RunState = Animator.StringToHash("Run");
     static readonly int RunGunState = Animator.StringToHash("RunGun 0");
@@ -212,6 +226,8 @@ public class RatchetController : MonoBehaviour
 
     Vector3 bootsHeading;      // Riktningen skorna haft den senaste stunden
     float bootsGraceTimer;
+    float bootsStartTimer;     // Hukar sig medan skorna tänds
+    ChargeBootsEffects bootsEffects;
     float flipTimer;
     bool flipping;             // Tittar åt samma håll under hela volten
     bool rollLeft;
@@ -221,7 +237,10 @@ public class RatchetController : MonoBehaviour
     int crouchPose;
     public bool IsCrouching => crouching;
 
-    float shootTimer;          // Står stilla och skjuter (WeaponAmmos.cs)
+    float shootTimer;          // Skjuter och glider in (WeaponAmmos.cs)
+    float shotJumpTimer;       // Sköt nyss, så hoppet blir ett volthopp
+    bool shotFromBoots;
+    Vector3 shotHeading;
 
     // Styrs av Wrench.cs och PlasmaWheep.cs medan ett slag pågår
     bool attackLocked;
@@ -249,6 +268,10 @@ public class RatchetController : MonoBehaviour
         movementAudio.playOnAwake = false;
         movementAudio.spatialBlend = 0f;
         movementAudio.pitch = soundPitch;
+
+        Renderer bootsRenderer = particle_boot != null ? particle_boot.GetComponent<Renderer>() : null;
+        bootsEffects = gameObject.AddComponent<ChargeBootsEffects>();
+        bootsEffects.Setup(bootsRenderer != null ? bootsRenderer.sharedMaterial : null, bootsLoopSound, bootsLoopVolume);
     }
 
     private void OnEnable() { controls.PlaystationControlls.Enable(); }
@@ -262,7 +285,9 @@ public class RatchetController : MonoBehaviour
         StopHelicopter();
         zipline = null;
         shootTimer = 0f;
-        bootsGraceTimer = 0f;
+        shotJumpTimer = 0f;
+        StopBoots();
+        bootsEffects.SetBurning(false, null, 0f);
         CancelCrouch();
     }
 
@@ -348,13 +373,17 @@ public class RatchetController : MonoBehaviour
     // --- SKJUTA STILLASTÅENDE (WeaponAmmos.cs) ---
 
     /// <summary>
-    /// Stannar Ratchet en stund medan han skjuter med ett tungt vapen. Han kan fortfarande vrida sig, och ett hopp avbryter.
+    /// Ratchet slutar springa medan han skjuter med ett tungt vapen och glider framåt på farten han hade.
+    /// Han kan fortfarande vrida sig, och ett hopp avbryter. Ett hopp direkt efter skottet blir ett volthopp.
     /// Returnerar false i luften och när han är upptagen, då spelas ingen skjutanimation.
     /// </summary>
     public bool StopToShoot(float duration, string state)
     {
         if (!CanAttack || attackLocked || !grounded) return false;
 
+        shotFromBoots = Boots || bootsGraceTimer > 0f;
+        shotHeading = shotFromBoots ? bootsHeading : transform.forward;
+        shotJumpTimer = Mathf.Max(shootJumpWindow, duration);
         StopBoots();
         shootTimer = duration;
         if (anime == null || !anime.HasState(0, Animator.StringToHash(state))) return false;
@@ -364,6 +393,7 @@ public class RatchetController : MonoBehaviour
 
     void UpdateShooting()
     {
+        shotJumpTimer -= Time.deltaTime;
         if (shootTimer <= 0f) return;
 
         shootTimer -= Time.deltaTime;
@@ -389,7 +419,9 @@ public class RatchetController : MonoBehaviour
             LeaveWall();
             zipline = null;
             shootTimer = 0f;
-            bootsGraceTimer = 0f;
+            shotJumpTimer = 0f;
+            StopBoots();
+            UpdateBootsEffects();
             CancelCrouch();
             return;
         }
@@ -533,6 +565,13 @@ public class RatchetController : MonoBehaviour
             return;
         }
 
+        // Utan spak och utan skor blir det ett vanligt hopp
+        if (shotJumpTimer > 0f && (shotFromBoots || moveInput != Vector3.zero))
+        {
+            FlipJump(shotHeading);
+            return;
+        }
+
         if (flipJumpTimer > 0f)
         {
             // Rakt fram är dit kameran tittar
@@ -574,7 +613,7 @@ public class RatchetController : MonoBehaviour
         doublejump = false;
         airTime = 0f;
 
-        PlayState(anime.HasState(0, FlyState) ? FlyState : JumpState, 0.12f);
+        PlayState(anime.HasState(0, LongJumpState) ? LongJumpState : FlyState, 0.1f);
         PlaySound(jumpSound, jumpVolume);
     }
 
@@ -613,6 +652,7 @@ public class RatchetController : MonoBehaviour
     void Launch(float speed, bool cuttable)
     {
         shootTimer = 0f;
+        shotJumpTimer = 0f;
         _directionY = speed;
         canCutJump = cuttable;
         grounded = false;
@@ -803,9 +843,12 @@ public class RatchetController : MonoBehaviour
     void HandleHelicopter()
     {
         bool canFly = !attackLocked && !grounded && !onWall && Gravity > 0f;
-        if (airTime > LongJumpMaxTime) heliJump = false;
-
         gliding = canFly && jumpHeld && _directionY < (gliding ? 0f : -GlideStartSpeed);
+        if (heliJump && airTime > LongJumpMaxTime)
+        {
+            heliJump = false;
+            if (gliding) PlayState(FlyState, 0.2f); // Annars tar fallet över i Animatorn
+        }
         ISHelikopter = gliding || (heliJump && canFly);
         if (gliding && !heliJump) isLongJump = false;
 
@@ -869,7 +912,7 @@ public class RatchetController : MonoBehaviour
         }
         else if (shootTimer > 0f)
         {
-            planarVelocity = Vector3.MoveTowards(planarVelocity, Vector3.zero, groundAcceleration * dt);
+            planarVelocity *= Mathf.Exp(-dt / Mathf.Max(shootSlideTime, 0.01f));
         }
         else if (crouching)
         {
@@ -877,7 +920,8 @@ public class RatchetController : MonoBehaviour
         }
         else if (Boots)
         {
-            planarVelocity = transform.forward * (bootsspeed + Speed * moveInput.magnitude);
+            float target = bootsStartTimer > 0f ? Speed : bootsspeed + Speed * moveInput.magnitude;
+            planarVelocity = transform.forward * Mathf.MoveTowards(planarVelocity.magnitude, target, bootsAcceleration * dt);
         }
         else
         {
@@ -995,14 +1039,27 @@ public class RatchetController : MonoBehaviour
 
         if (bootsPressed && !attackLocked && shootTimer <= 0f)
         {
-            if (!Boots) bootsHeading = transform.forward;
+            if (!Boots)
+            {
+                bootsHeading = transform.forward;
+                if (grounded)
+                {
+                    bootsStartTimer = bootsStartTime;
+                    PlayState(anime.GetBool("Gun") ? CrouchGunState : CrouchState, 0.05f);
+                }
+            }
             Boots = true;
-            lastClickTime = bootsDuration;
+            lastClickTime = bootsDuration + Mathf.Max(bootsStartTimer, 0f);
         }
 
         if (Boots)
         {
             lastClickTime -= Time.deltaTime;
+            if (bootsStartTimer > 0f)
+            {
+                bootsStartTimer -= Time.deltaTime;
+                if (bootsStartTimer <= 0f && grounded) PlayState(BootsState, 0.1f);
+            }
             if (lastClickTime < 0f)
             {
                 Boots = false;
@@ -1059,12 +1116,16 @@ public class RatchetController : MonoBehaviour
     {
         Boots = false;
         bootsGraceTimer = 0f;
+        bootsStartTimer = 0f;
     }
 
     void UpdateBootsEffects()
     {
-        anime.SetBool("Boots", Boots);
-        if (particle_boot != null) particle_boot.SetActive(Boots);
+        // Lågorna tänds direkt, men han lägger sig ner i luften först när han tagit sats
+        bool flying = Boots && bootsStartTimer <= 0f;
+        anime.SetBool("Boots", flying);
+        if (particle_boot != null) particle_boot.SetActive(flying);
+        bootsEffects.SetBurning(Boots, bootsStartSound, bootsStartVolume);
     }
 
     // --- ANIMATION ---
@@ -1095,15 +1156,15 @@ public class RatchetController : MonoBehaviour
         if (!IsPlayingAirState()) return; // T.ex. skada eller attack får spela klart
 
         if (Boots) PlayState(BootsState, 0.1f);
-        else if (moveInput != Vector3.zero) PlayState(anime.GetBool("Gun") ? RunGunState : RunState, 0.12f);
-        else PlayState(LandState, 0.05f, LandAnimStart);
+        else if (moveInput != Vector3.zero && !isLongJump) PlayState(anime.GetBool("Gun") ? RunGunState : RunState, 0.12f);
+        else PlayState(LandState, 0.05f, LandAnimStart); // Efter en volt eller ett långhopp går han djupt ner även i fart
     }
 
     bool IsPlayingAirState()
     {
         AnimatorStateInfo info = anime.IsInTransition(0) ? anime.GetNextAnimatorStateInfo(0) : anime.GetCurrentAnimatorStateInfo(0);
         int state = info.shortNameHash;
-        return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState
+        return state == JumpState || state == DoubleJumpState || state == FallState || state == FlyState || state == LongJumpState
             || state == WallHoldState || state == WallJumpState || state == ZiplineState
             || state == FlipLeftState || state == FlipRightState || state == FlipBackState || state == WhipAirState;
     }
