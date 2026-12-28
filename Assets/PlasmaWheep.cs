@@ -188,7 +188,7 @@ public class PlasmaWheep : MonoBehaviour
         swingTime = 0f;
         alreadyHit.Clear();
 
-        if (onGround) controller.BeginGroundAttack(AimDirection(), 0f, 0f);
+        if (onGround) controller.BeginSlideAttack(AimDirection());
 
         int state = Animator.StringToHash(swing.State);
         if (anime.HasState(0, state)) anime.CrossFadeInFixedTime(state, 0.05f, 0, 0f);

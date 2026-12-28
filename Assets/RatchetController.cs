@@ -95,9 +95,9 @@ public class RatchetController : MonoBehaviour
     public AudioClip bootsLoopSound;
     [Range(0f, 1f)] public float bootsLoopVolume = 0.25f;
 
-    [Header("Skott med tunga vapen (WeaponAmmos.cs)")]
+    [Header("Skott med tunga vapen och piskan (WeaponAmmos.cs, PlasmaWheep.cs)")]
     [Tooltip("Hur länge farten hänger kvar när han skjuter. Högre värde = han glider längre")]
-    public float shootSlideTime = 0.25f;
+    public float shootSlideTime = 0.5f;
     [Tooltip("Så länge efter skottet blir hoppet ett volthopp åt det håll man styr")]
     public float shootJumpWindow = 0.7f;
 
@@ -244,6 +244,7 @@ public class RatchetController : MonoBehaviour
 
     // Styrs av Wrench.cs och PlasmaWheep.cs medan ett slag pågår
     bool attackLocked;
+    bool attackSlides;
     Vector3 lungeVelocity;
     float lungeTimer;
     float slamSpeed;
@@ -325,6 +326,7 @@ public class RatchetController : MonoBehaviour
     public void BeginGroundAttack(Vector3 direction, float speed, float duration)
     {
         attackLocked = true;
+        attackSlides = false;
         StopBoots();
         shootTimer = 0f;
         slamSpeed = 0f;
@@ -335,10 +337,21 @@ public class RatchetController : MonoBehaviour
         lungeTimer = duration;
     }
 
+    /// <summary>Låser styrningen som ett slag, men han glider vidare på farten han hade (PlasmaWheep.cs).</summary>
+    public void BeginSlideAttack(Vector3 direction)
+    {
+        Vector3 slide = planarVelocity;
+        RememberShot(direction, 0f);
+        BeginGroundAttack(direction, 0f, 0f);
+        planarVelocity = slide;
+        attackSlides = true;
+    }
+
     /// <summary>Luftslag: ett litet lyft innan nyckeln slås ner i marken.</summary>
     public void BeginAirAttack(float hop)
     {
         attackLocked = true;
+        attackSlides = false;
         LeaveWall();
         StopBoots();
         slamSpeed = 0f;
@@ -359,6 +372,7 @@ public class RatchetController : MonoBehaviour
     public void EndAttack()
     {
         attackLocked = false;
+        attackSlides = false;
         lungeTimer = 0f;
         slamSpeed = 0f;
     }
@@ -381,14 +395,20 @@ public class RatchetController : MonoBehaviour
     {
         if (!CanAttack || attackLocked || !grounded) return false;
 
-        shotFromBoots = Boots || bootsGraceTimer > 0f;
-        shotHeading = shotFromBoots ? bootsHeading : transform.forward;
-        shotJumpTimer = Mathf.Max(shootJumpWindow, duration);
+        RememberShot(transform.forward, duration);
         StopBoots();
         shootTimer = duration;
         if (anime == null || !anime.HasState(0, Animator.StringToHash(state))) return false;
         PlayState(Animator.StringToHash(state), 0.05f);
         return true;
+    }
+
+    // Ett hopp strax efter skottet blir ett volthopp
+    void RememberShot(Vector3 heading, float duration)
+    {
+        shotFromBoots = Boots || bootsGraceTimer > 0f;
+        shotHeading = shotFromBoots ? bootsHeading : heading;
+        shotJumpTimer = Mathf.Max(shootJumpWindow, duration);
     }
 
     void UpdateShooting()
@@ -899,6 +919,7 @@ public class RatchetController : MonoBehaviour
         if (attackLocked)
         {
             if (lungeTimer > 0f) planarVelocity = lungeVelocity;
+            else if (attackSlides && grounded) Slide(dt);
             else planarVelocity = Vector3.MoveTowards(planarVelocity, Vector3.zero, (grounded ? groundAcceleration : airAcceleration * 0.25f) * dt);
             lungeTimer -= dt;
         }
@@ -912,7 +933,7 @@ public class RatchetController : MonoBehaviour
         }
         else if (shootTimer > 0f)
         {
-            planarVelocity *= Mathf.Exp(-dt / Mathf.Max(shootSlideTime, 0.01f));
+            Slide(dt);
         }
         else if (crouching)
         {
@@ -991,6 +1012,12 @@ public class RatchetController : MonoBehaviour
         {
             airTime += dt;
         }
+    }
+
+    // Farten tonar ut mjukt efter ett skott, i stället för att han tvärstannar
+    void Slide(float dt)
+    {
+        planarVelocity *= Mathf.Exp(-dt / Mathf.Max(shootSlideTime, 0.01f));
     }
 
     void HandleClimbingMovement()
