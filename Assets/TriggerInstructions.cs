@@ -79,7 +79,7 @@ public class TriggerInstructions : MonoBehaviour
         {
             if(isTrigger)
             {
-                if (Input.GetKeyDown(KeyCode.Space))
+                if (GameInput.JumpDown)
                 {
                    StartInstruction = true;
                    InfoInstructionsUI.instance.Istrigger = true;

@@ -38,6 +38,7 @@ public static class GameInput
 
     public static bool ShootDown => Time.timeScale > 0f && ShootPressed && !ShootBlocked;
     public static bool ShootHeld => Time.timeScale > 0f && (Input.GetKey(KeyCode.Mouse0) || PadHeld) && !ShootBlocked;
+    public static bool ShootUp => Input.GetKeyUp(KeyCode.Mouse0) || Pad.Shoot.WasReleasedThisFrame();
     public static bool PadShootHeld => Time.timeScale > 0f && PadHeld && !ShootBlocked;
 
     /// <summary>Trycket som pågår skjuter inte, först nästa gör det. Används när knappen tog fram vapnet (WeaponSwitcher.cs).</summary>
@@ -68,6 +69,79 @@ public static class GameInput
 
     public static bool NearInteractable => lastNearTime >= 0f && Time.unscaledTime - lastNearTime < NearTime;
     public static bool TriangleDown => Pad.QuickSelect.WasPressedThisFrame();
+
+    // --- GÅ, HOPPA OCH MENYER ---
+
+    /// <summary>Piltangenter/WASD, annars vänster spak eller styrkorset.</summary>
+    public static Vector2 Move
+    {
+        get
+        {
+            Vector2 keys = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            return keys.sqrMagnitude >= 0.01f ? keys : Stick;
+        }
+    }
+
+    /// <summary>Som Move, men tangenterna ökar mjukt.</summary>
+    public static Vector2 SmoothMove
+    {
+        get
+        {
+            Vector2 stick = Stick;
+            return stick != Vector2.zero ? stick : new Vector2(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical"));
+        }
+    }
+
+    static Vector2 Stick
+    {
+        get
+        {
+            Vector2 stick = Pad.Movment.ReadValue<Vector2>();
+            return stick.sqrMagnitude >= 0.01f ? stick : Vector2.zero;
+        }
+    }
+
+    /// <summary>Mellanslag eller kryss. Hoppar även över filmer.</summary>
+    public static bool JumpDown => Input.GetKeyDown(KeyCode.Space) || Pad.Jump.WasPressedThisFrame();
+
+    /// <summary>Options på handkontrollen.</summary>
+    public static bool OptionsDown => Pad.Menu.WasPressedThisFrame();
+
+    /// <summary>Cirkel, i menyer.</summary>
+    public static bool BackDown => Pad.Shoot.WasPressedThisFrame();
+
+    // --- KNAPPSPELET MED THYRRANOIDERNA ---
+
+    /// <summary>Tangenten, eller knappen som sitter på samma plats på handkontrollen: E = triangel, S = kryss, D = cirkel, A = fyrkant.</summary>
+    public static bool KeyDown(KeyCode key)
+    {
+        lastNearTime = Time.unscaledTime; // Triangel öppnar inte vapenhjulet
+        if (Input.GetKeyDown(key)) return true;
+        switch (key)
+        {
+            case KeyCode.E:
+            case KeyCode.W: return TriangleDown;
+            case KeyCode.S: return Pad.Jump.WasPressedThisFrame();
+            case KeyCode.D: return Pad.Shoot.WasPressedThisFrame();
+            case KeyCode.A: return Pad.Wrench.WasPressedThisFrame();
+            default: return false;
+        }
+    }
+
+    /// <summary>Det som ska stå på knappen, för tangentbord eller handkontroll.</summary>
+    public static string KeyLabel(string key)
+    {
+        if (!MenuPad.UsingPad) return key;
+        switch (key)
+        {
+            case "E":
+            case "W": return "\u25B2"; // Triangel
+            case "S": return "X";
+            case "D": return "O";
+            case "A": return "\u25A1"; // Fyrkant
+            default: return key;
+        }
+    }
 
     // --- HÖGER SPAK ---
 

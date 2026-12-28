@@ -82,7 +82,7 @@ public class GadgeTronArmor : MonoBehaviour
                             else
                             {
                                
-                                if (Input.GetKeyDown(KeyCode.Space))
+                                if (GameInput.JumpDown)
                                 {
                                     GameObject.FindObjectOfType<Bolts>().bolt -= GameObject.FindObjectOfType<GadgeTronArmorUI>().ArmorBoltPrice[IntCount];
                                     IntCount++;

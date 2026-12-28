@@ -104,7 +104,7 @@ public class GameThyrra_UI : MonoBehaviour
         {
             KeyCode expectedKey = (KeyCode)System.Enum.Parse(typeof(KeyCode), currentActiveKey.KeyText);
 
-            if (Input.GetKeyDown(expectedKey))
+            if (GameInput.KeyDown(expectedKey))
             {
                 Debug.Log($"[KEY PRESS] Tryckte: {expectedKey}, isInZone: {currentActiveKey.isInZone}, this: {currentActiveKey.name}");
 

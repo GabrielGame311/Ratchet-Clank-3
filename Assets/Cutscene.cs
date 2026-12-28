@@ -51,7 +51,7 @@ public class Cutscene : MonoBehaviour
         
         if(IsSkiping == true)
         {
-            if (Input.GetKeyDown(KeyCode.Space))
+            if (GameInput.JumpDown)
             {
                 IsSkiping = false;
                 TimelineScene.SetActive(false);

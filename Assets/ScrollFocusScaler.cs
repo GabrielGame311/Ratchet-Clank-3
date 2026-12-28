@@ -19,6 +19,7 @@ public class ScrollFocusScaler : MonoBehaviour
         Vector3 viewportCenter = viewport.rect.center;
         RectTransform focusedChild = null;
         float closestDistance = float.MaxValue;
+        Transform padFocus = MenuPad.Focused; // Markerat med handkontrollen
 
         foreach (RectTransform child in content)
         {
@@ -29,6 +30,7 @@ public class ScrollFocusScaler : MonoBehaviour
             float distance = Mathf.Abs(childCenter.y - viewportCenter.y);
 
             // Omvandla avståndet till ett faktor-värde mellan 0 (mitten) och 1 (långt bort)
+            if (padFocus != null && padFocus.IsChildOf(child)) distance = -1f;
             float t = Mathf.Clamp01(distance / distanceLimit);
 
             // Ändra storleken mjukt baserat på avståndet

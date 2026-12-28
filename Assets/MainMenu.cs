@@ -32,7 +32,14 @@ public class MainMenu : MonoBehaviour
 
     private void Update()
     {
-        if(Input.GetKeyDown(KeyCode.Space))
+        if (NotactiveVideo_ == null) return; // Ute i banorna finns inget intro
+
+        // Med handkontroll bara nar introt visas, i menyn valjer kryss en knapp (MenuPad.cs)
+        bool intro = NotactiveVideo_.activeSelf || VideoPlayer.activeInHierarchy;
+        bool pressed = Input.GetKeyDown(KeyCode.Space) || (intro && (GameInput.JumpDown || GameInput.OptionsDown));
+        if (GameInput.JumpDown || GameInput.Move != Vector2.zero) FloatTime = StartTime;
+
+        if (pressed)
         {
             VideoPlayer.SetActive(false);
             Menu.SetActive(true);
@@ -52,7 +59,7 @@ public class MainMenu : MonoBehaviour
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.Space))
+        if (pressed)
         {
             FloatTime = StartTime;
             NotactiveVideo_.SetActive(false);

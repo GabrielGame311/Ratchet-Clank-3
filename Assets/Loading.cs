@@ -23,7 +23,7 @@ public class Loading : MonoBehaviour
        
         //Skiping The Scene;
         
-        if(Input.GetKeyDown(KeyCode.Space))
+        if(GameInput.JumpDown)
         {
             if (Aquatos == true)
             {

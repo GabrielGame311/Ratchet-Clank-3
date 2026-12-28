@@ -54,6 +54,10 @@ public class ShootGame : MonoBehaviour
     public KeyCode ShootRed;
     public KeyCode ShootGreen;
 
+    // Handkontroll: spaken vrider, cirkel skjuter rott och kryss skjuter gront
+    static bool TurnLeft { get { return Input.GetKey(KeyCode.A) || GameInput.Move.x < -0.5f; } }
+    static bool TurnRight { get { return Input.GetKey(KeyCode.D) || GameInput.Move.x > 0.5f; } }
+
     void Start()
     {
         StartTimeSpawn = SpawnTime;
@@ -72,14 +76,14 @@ public class ShootGame : MonoBehaviour
         {
 
 
-            if (Input.GetKeyDown(ShootRed))
+            if (Input.GetKeyDown(ShootRed) || GameInput.BackDown)
             {
                 Shoot(ShootBulletRed);
                 Sound.PlayOneShot(ShootSoundRed);
                 isShoot = false;
                 nextShootTime = Time.time + TimeSpawn; // Set next allowed shoot time
             }
-            if (Input.GetKeyDown(ShootGreen))
+            if (Input.GetKeyDown(ShootGreen) || GameInput.Pad.Jump.WasPressedThisFrame())
             {
                 Shoot(ShootBulletGreen);
                 Sound.PlayOneShot(ShootSoundGreen);
@@ -119,14 +123,14 @@ public class ShootGame : MonoBehaviour
         if (!isRotating)
         {
            
-            if (Input.GetKey(KeyCode.A))
+            if (TurnLeft)
             {
                 
                 StartCoroutine(RotateSmoothly(RotatePlace));
               
                 StartCoroutine(RotateSmoothly2(RotatePlace));
             }
-            if (Input.GetKey(KeyCode.D))
+            if (TurnRight)
             {
                 
                 StartCoroutine(RotateSmoothly(-RotatePlace));
@@ -142,7 +146,7 @@ public class ShootGame : MonoBehaviour
 
         float lastPlayedAngle = float.MinValue; // Track the last angle where sound was played
 
-        while (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.D)) // Continue while A or D is held
+        while (TurnLeft || TurnRight) // Continue while A or D is held
         {
             
                 Sound.PlayOneShot(ControllSound);
@@ -195,7 +199,7 @@ public class ShootGame : MonoBehaviour
            
                
 
-                while (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.D)) // Continue while A or D is held
+                while (TurnLeft || TurnRight) // Continue while A or D is held
                 {
                     Quaternion startRotation = RotateObject1.transform.rotation; // Starting rotation 
                     RotateObject2.transform.rotation = RotateObject1.transform.rotation;

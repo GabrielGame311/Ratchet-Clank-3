@@ -28,8 +28,8 @@ public class CameraMove : MonoBehaviour
     void LateUpdate()
     {
 
-        currentX += Input.GetAxis("Mouse X") * sensivity * Time.deltaTime;
-        currentY += Input.GetAxis("Mouse Y") * sensivity * Time.deltaTime;
+        currentX += (Input.GetAxis("Mouse X") + GameInput.Look.x) * sensivity * Time.deltaTime;
+        currentY += (Input.GetAxis("Mouse Y") + GameInput.Look.y) * sensivity * Time.deltaTime;
 
         currentY = Mathf.Clamp(currentY, YMin, YMax);
 

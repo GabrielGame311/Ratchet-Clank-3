@@ -29,7 +29,7 @@ public class NormalCutscene : MonoBehaviour
         {
             if(isTrigger)
             {
-                if (GameInput.InteractDown())
+                if (GameInput.InteractDown() || (IsPressed && GameInput.BackDown))
                 {
 
 
@@ -37,6 +37,7 @@ public class NormalCutscene : MonoBehaviour
 
                     if(IsPressed)
                     {
+                        GameInput.BlockShoot();
                         GameObject.FindObjectOfType<AllGameData>().EnablePlayerDo();
                         GameObject.FindObjectOfType<MusicPlay>().AudioSource_.Play();
                         IsPressed = false;

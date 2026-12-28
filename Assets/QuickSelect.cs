@@ -4,13 +4,15 @@ using Cinemachine;
 
 /// <summary>
 /// Vapenhjulet. B öppnar och stänger det på tangentbordet, triangel på handkontrollen.
-/// Handkontroll: peka med vänster spak. Vapnet tas fram när triangel släpps, eller med kryss. Cirkel stänger utan att byta.
+/// Handkontroll: peka med någon av spakarna eller styrkorset. Vapnet tas fram när triangel släpps, eller med kryss. Cirkel stänger utan att byta.
 /// </summary>
 [DefaultExecutionOrder(1000)] // Efter allt som kan användas med triangel, det går före hjulet
 public class QuickSelect : MonoBehaviour
 {
     public GameObject QuickSelects;
     public CinemachineFreeLook cine;
+
+    public static bool IsOpen { get; private set; }
 
     private bool isOpen;
     private bool holdingTriangle; // Samma tryck som öppnade hjulet
@@ -21,6 +23,7 @@ public class QuickSelect : MonoBehaviour
 
     void Start()
     {
+        IsOpen = false;
         QuickSelects.SetActive(false);
         wheel = QuickSelects.GetComponentInChildren<WeaponUICanvas>(true);
         if (cine == null) cine = FindFirstObjectByType<CinemachineFreeLook>();
@@ -48,7 +51,11 @@ public class QuickSelect : MonoBehaviour
     void UpdatePad()
     {
         PlayerControlls.PlaystationControllsActions pad = GameInput.Pad;
-        if (wheel != null) wheel.Highlight(pad.Movment.ReadValue<Vector2>());
+        if (wheel != null)
+        {
+            wheel.Highlight(pad.Movment.ReadValue<Vector2>());
+            wheel.Highlight(GameInput.Look);
+        }
 
         if (holdingTriangle && !pad.QuickSelect.IsPressed())
         {
@@ -75,7 +82,7 @@ public class QuickSelect : MonoBehaviour
 
     void Open(bool withPad)
     {
-        isOpen = true;
+        isOpen = IsOpen = true;
         holdingTriangle = withPad;
         openedTime = Time.unscaledTime;
         if (MenuMouseLocked.instance != null) MenuMouseLocked.instance.Unlocked();
@@ -86,7 +93,7 @@ public class QuickSelect : MonoBehaviour
 
     void Close()
     {
-        isOpen = false;
+        isOpen = IsOpen = false;
         holdingTriangle = false;
         if (wheel != null) wheel.ClearHighlight();
         QuickSelects.SetActive(false);

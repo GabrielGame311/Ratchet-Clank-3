@@ -35,7 +35,7 @@ public class GunQuark : MonoBehaviour
         }
         else
         {
-            if (Input.GetKeyDown(KeyCode.Mouse1))
+            if (Input.GetKeyDown(KeyCode.Mouse1) || GameInput.BackDown)
             {
                
                 Shoot();

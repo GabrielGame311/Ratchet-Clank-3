@@ -42,7 +42,7 @@ public class QuarkController : MonoBehaviour
        
 
         // Fångar upp den horisontella inputen (höger/vänster)
-        float h = Input.GetAxis("Horizontal");
+        float h = GameInput.SmoothMove.x;
 
         // Ställer in rörelseriktningen endast på x-axeln
         moveDirection = new Vector3(-h * moveSpeed, 0, 0);
@@ -66,7 +66,7 @@ public class QuarkController : MonoBehaviour
         {
 
             // Om spelaren trycker på mellanslag, sätt hoppbegäran till true
-            if (Input.GetKeyDown(KeyCode.Space))
+            if (GameInput.JumpDown)
             {
                 Jumps();
 
@@ -114,7 +114,7 @@ public class QuarkController : MonoBehaviour
 
         //Hit
 
-        if(Input.GetKeyDown(KeyCode.Mouse0))
+        if(Input.GetKeyDown(KeyCode.Mouse0) || GameInput.Pad.Wrench.WasPressedThisFrame())
         {
             anime.SetTrigger("Hit");
             ApplyDamage();

@@ -51,7 +51,8 @@ public class Menu : MonoBehaviour
     {
        
         
-            if (Input.GetKeyDown(KeyCode.Escape))
+            // Options oppnar inte pausmenyn ovanpa butiken, skeppets meny eller vapenhjulet
+            if (Input.GetKeyDown(KeyCode.Escape) || (GameInput.OptionsDown && (IsMenu || Time.timeScale > 0f)))
             {
                if(IsMenu)
                {

@@ -35,8 +35,10 @@ public class ThiredPersonMovment : MonoBehaviour
 
     void Update()
     {
-        float horizontal = Input.GetAxisRaw("Horizontal");
-        float vertical = Input.GetAxisRaw("Vertical")*speed * Time.deltaTime;
+        Vector2 stick = GameInput.Move;
+        bool pad = GameInput.Pad.Movment.ReadValue<Vector2>().sqrMagnitude >= 0.01f;
+        float horizontal = stick.x;
+        float vertical = pad ? stick.y : stick.y*speed * Time.deltaTime;
 
         
         Vector3 direction = new Vector3(horizontal, 0f, vertical).normalized;
@@ -60,7 +62,7 @@ public class ThiredPersonMovment : MonoBehaviour
 
         }
 
-        if(Input.GetKeyDown(KeyCode.Mouse0))
+        if(Input.GetKeyDown(KeyCode.Mouse0) || GameInput.Pad.Wrench.WasPressedThisFrame())
         {
             if (jumped == true && _canDoubleJump)
             {
@@ -90,7 +92,7 @@ public class ThiredPersonMovment : MonoBehaviour
           
            
 
-            if (Input.GetButtonDown("Jump"))
+            if (GameInput.JumpDown)
             {
                 _directionY = _jumpSpeed;
                 jumped = true;
@@ -103,7 +105,7 @@ public class ThiredPersonMovment : MonoBehaviour
         }
         else
         {
-            if (Input.GetButtonDown("Jump") && _canDoubleJump)
+            if (GameInput.JumpDown && _canDoubleJump)
             {
                 
                 _directionY = _jumpSpeed * _DoubleJumpMultipler;
@@ -132,7 +134,7 @@ public class ThiredPersonMovment : MonoBehaviour
 
 
 
-            if (Input.GetKey(KeyCode.W))
+            if (stick.y > 0.3f)
             {
                 anime.SetBool("Run", true);
                 anime.SetBool("GunRun", true);
@@ -143,7 +145,7 @@ public class ThiredPersonMovment : MonoBehaviour
                 anime.SetBool("GunRun", false);
             }
 
-            if (Input.GetKey(KeyCode.S))
+            if (stick.y < -0.3f)
             {
                 anime.SetBool("RunBack", true);
             }
@@ -152,7 +154,7 @@ public class ThiredPersonMovment : MonoBehaviour
                 anime.SetBool("RunBack", false);
             }
 
-            if (Input.GetKey(KeyCode.A))
+            if (stick.x < -0.3f)
             {
                 anime.SetBool("RunLeft", true);
             }
@@ -161,7 +163,7 @@ public class ThiredPersonMovment : MonoBehaviour
                 anime.SetBool("RunLeft", false);
             }
 
-            if (Input.GetKey(KeyCode.D))
+            if (stick.x > 0.3f)
             {
                 anime.SetBool("RunRight", true);
             }

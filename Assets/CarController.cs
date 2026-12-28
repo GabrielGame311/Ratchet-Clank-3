@@ -77,8 +77,9 @@ public class CarController : MonoBehaviour
     {
         if (!isCar) return;
 
-        moveInput = Input.GetAxis("Vertical");
-        steerInput = Input.GetAxis("Horizontal");
+        Vector2 input = GameInput.SmoothMove;
+        moveInput = input.y;
+        steerInput = input.x;
 
         AnimateVisuals();
     }

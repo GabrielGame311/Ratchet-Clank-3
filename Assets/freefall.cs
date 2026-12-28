@@ -95,8 +95,9 @@ public class freefall : MonoBehaviour
         vCam.enabled = true;
         vCam.m_Lens.Dutch = 0;
         // Hämta input
-        hInput = Input.GetAxisRaw("Horizontal");
-        vInput = Input.GetAxisRaw("Vertical");
+        Vector2 input = GameInput.Move; // Tangenterna, vänster spak eller styrkorset
+        hInput = input.x;
+        vInput = input.y;
         if (IOSController.IosController_ != null)
         {
             hInput = IOSController.IosController_.JoyStick_.Horizontal;
@@ -150,20 +151,9 @@ public class freefall : MonoBehaviour
             isHelicoptering = false;
             anim.SetBool("FreeFall", true);
 
-            // 1. Hämta kamerans riktning (utan lutning upp/ner för att undvika konstig rörelse)
-            Vector3 camForward = Camera.main.transform.forward;
-            Vector3 camRight = Camera.main.transform.right;
+            Vector3 moveDir = SteerDirection();
 
-            camForward.y = 0; // Vi vill bara styra i XZ-planet
-            camRight.y = 0;
-            camForward.Normalize();
-            camRight.Normalize();
-
-            // 2. Beräkna rörelseriktning baserat på kamerans vy
-            // hInput/vInput matchas mot kamerans axlar
-            Vector3 moveDir = (camForward * vInput + camRight * hInput).normalized;
-
-            // 3. Kombinera fallhastighet (neråt) + styrt fall (åt sidan)
+            // Kombinera fallhastighet (neråt) + styrt fall (åt sidan)
             Vector3 fallVelocity = (Vector3.down * falldawnSpeed) + (moveDir * MoveSpeed);
 
             if (controller != null && controller.enabled)
@@ -176,11 +166,22 @@ public class freefall : MonoBehaviour
         }
     }
 
+    // Styrningen sett från kameran, med spaken lite lutad svänger han mjukare
+    Vector3 SteerDirection()
+    {
+        Transform view = Camera.main.transform;
+        Vector3 camRight = view.right;
+        camRight.y = 0;
+        camRight.Normalize();
+        Vector3 camForward = Vector3.Cross(camRight, Vector3.up); // Stämmer även när kameran tittar rakt ner
+
+        return Vector3.ClampMagnitude(camForward * vInput + camRight * hInput, 1f);
+    }
+
     public void Glide()
     {
-        // 1. Rörelse i sidled (World Space)
-        // Vi använder hInput/vInput direkt så vi inte behöver hämta dem igen
-        Vector3 moveDir = new Vector3(hInput, 0, vInput).normalized;
+        // 1. Rörelse i sidled, åt samma håll som i fallet
+        Vector3 moveDir = SteerDirection();
         vCam.enabled = false;
        
         // 2. Hastigheter (R&C 3 värden)
