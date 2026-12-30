@@ -46,6 +46,15 @@ namespace RatchetImport
 
         private Texture2D checkerboard;
 
+        /// <summary>Leaves out the textures it says no to. Null shows them all.</summary>
+        public Func<int, bool> only;
+
+        /// <summary>Takes over the export of the selected textures.</summary>
+        public Action<ICollection<int>> export;
+
+        public ICollection<int> Selected { get { return selected; } }
+        public ICollection<int> Shown { get { return visible; } }
+
         public string status = "";
         public MessageType statusType = MessageType.Info;
 
@@ -89,10 +98,15 @@ namespace RatchetImport
                 if (GUILayout.Button("Clear", EditorStyles.toolbarButton, GUILayout.Width(48f)))
                     selected.Clear();
 
-                using (new EditorGUI.DisabledScope(selected.Count == 0 || vram == null))
+                using (new EditorGUI.DisabledScope(selected.Count == 0 || vram == null && export == null))
                 {
                     if (GUILayout.Button("Export " + selected.Count + " as PNG", EditorStyles.toolbarButton, GUILayout.Width(126f)))
-                        Export(engine, vram, settings);
+                    {
+                        if (export != null)
+                            export(selected);
+                        else
+                            Export(engine, vram, settings);
+                    }
                 }
             }
         }
@@ -104,6 +118,9 @@ namespace RatchetImport
             for (int i = 0; i < engine.textures.Count; i++)
             {
                 RCTextureHeader header = engine.textures[i];
+
+                if (only != null && !only(i))
+                    continue;
 
                 if (smallOnly && (header.width > 64 || header.height > 64))
                     continue;
@@ -253,7 +270,7 @@ namespace RatchetImport
 
         private static Texture2D DecodeThumbnail(RCEngineFile engine, int textureId, Stream vram)
         {
-            if (vram == null)
+            if (vram == null && engine.textures[textureId].payloadPath == null)
                 return null;
 
             bool hasAlpha;

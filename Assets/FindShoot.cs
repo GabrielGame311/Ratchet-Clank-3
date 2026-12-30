@@ -70,11 +70,12 @@ public class FindShoot : MonoBehaviour
 
     public void Shoot()
     {
-        GetComponentInParent<GalacticRangers>().Shoot();
+        GalacticRangers ranger = GetComponentInParent<GalacticRangers>();
+        if (ranger != null && ranger.enabled) ranger.Shoot();
     }
 
     public void Throw()
     {
-        RangerGame.ThrowGranade();
+        if (RangerGame != null) RangerGame.ThrowGranade();
     }
 }

@@ -10,7 +10,7 @@ public class freefall : MonoBehaviour
 {
     [Header("Components")]
     public CharacterController controller;
-    private RatchetController ratchet; // Cacha denna fˆr prestanda
+    private RatchetController ratchet; // Cacha denna f√∂r prestanda
     private Animator anim;
 
     [Header("Camera Settings")]
@@ -39,13 +39,15 @@ public class freefall : MonoBehaviour
 
    
     
-    // L‰gg till dessa i toppen av ditt freefall-skript
+    // L√§gg till dessa i toppen av ditt freefall-skript
     [Header("Landing Settings")]
-    public float helicopterDistance = 5f; // AvstÂndet till marken n‰r helikoptern startar
-    public float helicopterFallSpeed = 5f; // Hur mycket han bromsar (l‰gre v‰rde = lÂngsammare)
+    public float helicopterDistance = 5f; // Avst√•ndet till marken n√§r helikoptern startar
+    public float helicopterFallSpeed = 5f; // Hur mycket han bromsar (l√§gre v√§rde = l√•ngsammare)
     public bool isHelicoptering = false;
     public Transform Armor;
-    public Transform modelTransform; // L‰gg till denna
+    [HideInInspector] public Transform notGround; // Skeppet han hoppade ur, det landar man inte p√•
+    [HideInInspector] public Transform steerFrom; // Kameran som styrningen utg√•r fr√•n. Tom = spelets egen
+    public Transform modelTransform; // L√§gg till denna
 
     private void Start()
     {
@@ -57,7 +59,7 @@ public class freefall : MonoBehaviour
         ratchet = GetComponent<RatchetController>();
         anim = GameObject.FindGameObjectWithTag("Ratchet").GetComponent<Animator>();
         
-        // H‰mta Cinemachine-komponenten frÂn ditt CamFreefall objekt
+        // H√§mta Cinemachine-komponenten fr√•n ditt CamFreefall objekt
         if (CamFreefall != null)
             vCam = CamFreefall.GetComponent<CinemachineFreeLook>();
         vCam.enabled = false;
@@ -82,7 +84,7 @@ public class freefall : MonoBehaviour
         
 
 
-        // Skjut en Raycast spikrakt nedÂt frÂn Ratchets position
+        // Skjut en Raycast spikrakt ned√•t fr√•n Ratchets position
        
 
 
@@ -94,8 +96,8 @@ public class freefall : MonoBehaviour
         CamFreefall.SetActive(true);
         vCam.enabled = true;
         vCam.m_Lens.Dutch = 0;
-        // H‰mta input
-        Vector2 input = GameInput.Move; // Tangenterna, v‰nster spak eller styrkorset
+        // H√§mta input
+        Vector2 input = GameInput.Move; // Tangenterna, v√§nster spak eller styrkorset
         hInput = input.x;
         vInput = input.y;
         if (IOSController.IosController_ != null)
@@ -107,28 +109,28 @@ public class freefall : MonoBehaviour
         {
            
 
-            // 2. UtgÂ ifrÂn gubbens bas-rotation (framÂt)
+            // 2. Utg√• ifr√•n gubbens bas-rotation (fram√•t)
             Quaternion baseRotation = transform.rotation;
 
-            // 3. R‰kna ut hur mycket EXTRA han ska rotera/luta baserat pÂ WASD
+            // 3. R√§kna ut hur mycket EXTRA han ska rotera/luta baserat p√• WASD
             float maxTiltAngle = 20f;
             float targetYRotation = hInput * maxTiltAngle; // Vrider ansiktet i sidled
-            float targetXRotation = vInput * 20f;         // Dyker framÂt/bakÂt
-            float targetZRotation = -hInput * 15f;        // Lutar kroppen i sv‰ngen
+            float targetXRotation = vInput * 20f;         // Dyker fram√•t/bak√•t
+            float targetZRotation = -hInput * 15f;        // Lutar kroppen i sv√§ngen
 
-            // Skapa en extra rotations-offset frÂn knapparna
+            // Skapa en extra rotations-offset fr√•n knapparna
             Quaternion tiltOffset = Quaternion.Euler(targetXRotation, targetYRotation, targetZRotation);
 
-            // Kombinera gubbens framÂtriktning med knapp-lutningen
+            // Kombinera gubbens fram√•triktning med knapp-lutningen
             Quaternion targetWorldRotation = baseRotation * tiltOffset;
 
-            // Slerpa nu i World Space (.rotation) sÂ att han garanterat fˆljer med gubben rakt fram n‰r du sl‰pper knapparna
+            // Slerpa nu i World Space (.rotation) s√• att han garanterat f√∂ljer med gubben rakt fram n√§r du sl√§pper knapparna
             modelTransform.rotation = Quaternion.Slerp(modelTransform.rotation, targetWorldRotation, 8f * Time.deltaTime);
         }
 
-        // Raycast fˆr att se om vi ska f‰lla ut helikoptern
+        // Raycast f√∂r att se om vi ska f√§lla ut helikoptern
         RaycastHit hit;
-        bool nearGround = Physics.Raycast(transform.position, Vector3.down, out hit, helicopterDistance, groundLayer);
+        bool nearGround = FindGround(out hit);
 
         if (nearGround)
         {
@@ -153,7 +155,7 @@ public class freefall : MonoBehaviour
 
             Vector3 moveDir = SteerDirection();
 
-            // Kombinera fallhastighet (nerÂt) + styrt fall (Ât sidan)
+            // Kombinera fallhastighet (ner√•t) + styrt fall (√•t sidan)
             Vector3 fallVelocity = (Vector3.down * falldawnSpeed) + (moveDir * MoveSpeed);
 
             if (controller != null && controller.enabled)
@@ -166,52 +168,52 @@ public class freefall : MonoBehaviour
         }
     }
 
-    // Styrningen sett frÂn kameran, med spaken lite lutad sv‰nger han mjukare
+    // Styrningen sett fr√•n kameran, med spaken lite lutad sv√§nger han mjukare
     Vector3 SteerDirection()
     {
-        Transform view = Camera.main.transform;
+        Transform view = steerFrom != null ? steerFrom : Camera.main.transform;
         Vector3 camRight = view.right;
         camRight.y = 0;
         camRight.Normalize();
-        Vector3 camForward = Vector3.Cross(camRight, Vector3.up); // St‰mmer ‰ven n‰r kameran tittar rakt ner
+        Vector3 camForward = Vector3.Cross(camRight, Vector3.up); // St√§mmer √§ven n√§r kameran tittar rakt ner
 
         return Vector3.ClampMagnitude(camForward * vInput + camRight * hInput, 1f);
     }
 
     public void Glide()
     {
-        // 1. Rˆrelse i sidled, Ât samma hÂll som i fallet
+        // 1. R√∂relse i sidled, √•t samma h√•ll som i fallet
         Vector3 moveDir = SteerDirection();
         vCam.enabled = false;
        
-        // 2. Hastigheter (R&C 3 v‰rden)
+        // 2. Hastigheter (R&C 3 v√§rden)
         float glideDescentSpeed = 4f; // Saktar ner fallet ordentligt
         float glideSideSpeed = MoveSpeed * 0.7f; // Lite segare styrning i sidled
 
-        // 3. SlÂ ihop nerÂt-fart och styrning
+        // 3. Sl√• ihop ner√•t-fart och styrning
         Vector3 finalVelocity = (Vector3.down * glideDescentSpeed) + (moveDir * glideSideSpeed);
 
-        // 4. Utfˆr fˆrflyttningen
+        // 4. Utf√∂r f√∂rflyttningen
         controller.Move(finalVelocity * Time.deltaTime);
         if (controller.isGrounded && ItsFalling)
         {
             StopFalling();
             RatchetController.RatchetController_.CanMove = true;
         }
-        // VIKTIGT: Vi roterar INTE Ratchet h‰r. 
+        // VIKTIGT: Vi roterar INTE Ratchet h√§r. 
         // Om du vill att han ska luta lite, rotera bara grafiken/modellen, inte hela spelar-objektet.
     }
 
     public void StopFalling()
     {
-        // L‰gg till i StopFalling
+        // L√§gg till i StopFalling
         if (vCam != null)
         {
             var noise = vCam.GetRig(1).GetCinemachineComponent<CinemachineBasicMultiChannelPerlin>();
             if (noise != null)
             {
                 noise.m_AmplitudeGain = 2f; // Starta skak
-                                            // Du kan anv‰nda en Invoke eller Coroutine fˆr att st‰nga av skaket efter 0.2 sekunder
+                                            // Du kan anv√§nda en Invoke eller Coroutine f√∂r att st√§nga av skaket efter 0.2 sekunder
             }
         }
      
@@ -228,11 +230,30 @@ public class freefall : MonoBehaviour
        
         anim.SetBool("FreeFall", false);
 
+        // Rotorn av och kroppen rak igen, √§ven om man styr n√§r han tar i marken
+        if (HelikopterController.Instance != null) HelikopterController.Instance.CancelHelikopter();
+        if (modelTransform != null) modelTransform.rotation = transform.rotation;
     }
-    // Hanterar vad som h‰nder n‰r vi INTE faller
+
+    // Marken kan ligga p√• vilket lager som helst: banor fr√•n Moby Importer ligger p√• Default
+    bool FindGround(out RaycastHit ground)
+    {
+        ground = default;
+        float nearest = float.MaxValue;
+        foreach (RaycastHit hit in Physics.RaycastAll(transform.position + Vector3.up, Vector3.down, helicopterDistance + 1f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.distance >= nearest || hit.transform.IsChildOf(transform) || (notGround != null && hit.transform.IsChildOf(notGround)) || hit.collider is CharacterController || hit.rigidbody != null) continue;
+            nearest = hit.distance;
+            ground = hit;
+        }
+
+        return nearest < float.MaxValue;
+    }
+
+    // Hanterar vad som h√§nder n√§r vi INTE faller
     void HandleNormalState()
     {
-        // S‰kerst‰ll att vi inte rÂkar ha kvar fall-inst‰llningar
+        // S√§kerst√§ll att vi inte r√•kar ha kvar fall-inst√§llningar
         if (ratchet != null)
         {
            // ratchet.enabled = true;
@@ -249,7 +270,7 @@ public class freefall : MonoBehaviour
             anim.SetBool("FreeFall", false);
         }
 
-        // St‰ng av vindljudet om det kˆrs
+        // St√§ng av vindljudet om det k√∂rs
         if (sound != null && sound.gameObject.activeSelf)
         {
             sound.gameObject.SetActive(false);
@@ -257,12 +278,12 @@ public class freefall : MonoBehaviour
         }
     }
 
-    // Hanterar Root Motion baserat pÂ om det ‰r en cutscene eller inte
+    // Hanterar Root Motion baserat p√• om det √§r en cutscene eller inte
     void HandleRootMotion()
     {
         if (IsScene)
         {
-            // Om vi ‰r i en specifik mission-scen (frÂn ditt originalskript)
+            // Om vi √§r i en specifik mission-scen (fr√•n ditt originalskript)
             if (EnemiesMission.instance != null && EnemiesMission.instance.Mission == 0)
             {
                 anim.applyRootMotion = IsMoving;
@@ -270,7 +291,7 @@ public class freefall : MonoBehaviour
         }
         else
         {
-            // Standardl‰ge: Root Motion ‰r pÂ fˆr normal rˆrelse
+            // Standardl√§ge: Root Motion √§r p√• f√∂r normal r√∂relse
             anim.applyRootMotion = true;
         }
     }
@@ -278,7 +299,7 @@ public class freefall : MonoBehaviour
    
     public void RunForward()
     {
-        sound.Play();
+        if (sound != null) sound.Play();
         IsMoving = true;
 
 

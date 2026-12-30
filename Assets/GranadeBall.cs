@@ -22,7 +22,9 @@ public class GranadeBall : MonoBehaviour
         sound.PlayOneShot(soundexp);
        
         Destroy(sound.gameObject, 3f);
-        GameObject.FindObjectOfType<GranadeShooter>().shoot = true;
+        // Finns bara när Ratchet har granatkastaren framme, inte när en ranger kastar
+        GranadeShooter shooter = GameObject.FindObjectOfType<GranadeShooter>();
+        if (shooter != null) shooter.shoot = true;
     }
 
 

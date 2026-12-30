@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using UnityEngine;
 
 namespace RatchetImport
 {
@@ -43,6 +44,11 @@ namespace RatchetImport
             FloatBits bits = default;
             bits.i = I32(b, o);
             return bits.f;
+        }
+
+        public static Vector3 V3(byte[] b, int o)
+        {
+            return new Vector3(F32(b, o), F32(b, o + 4), F32(b, o + 8));
         }
 
         /// <summary>True when [offset, offset + length) lies inside the buffer.</summary>

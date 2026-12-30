@@ -85,6 +85,7 @@ public partial class @PlayerControlls: IInputActionCollection2, IDisposable
     public @PlayerControlls()
     {
         asset = InputActionAsset.FromJson(@"{
+    ""version"": 1,
     ""name"": ""PlayerControlls"",
     ""maps"": [
         {

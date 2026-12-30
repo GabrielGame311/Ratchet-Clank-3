@@ -11,6 +11,29 @@ namespace RatchetImport
         public int start; // first index
         public int size;  // index count (always a multiple of 3)
         public int mode;
+
+        /// <summary>
+        /// The game stores other things than transparency in some alpha channels and
+        /// flags those draws with one of these modes.
+        /// </summary>
+        public bool IgnoresAlpha
+        {
+            get
+            {
+                switch (mode)
+                {
+                    case 136311:
+                    case 136279:
+                    case 136277:
+                    case 136413:
+                    case 136447:
+                    case 136533:
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        }
     }
 
     public sealed class RCBone
@@ -109,12 +132,12 @@ namespace RatchetImport
         ///   0x24 size (float)     0x28 sounds           0x2C bangles (units of 0x10)
         /// followed by one int32 animation offset per animation.
         /// </summary>
-        public static RCMobyModel Parse(byte[] data, int offset, short modelId)
+        public static RCMobyModel Parse(byte[] data, int offset, short modelId, bool allowZeroOffset = false)
         {
             var model = new RCMobyModel();
             model.id = modelId;
 
-            if (offset == 0)
+            if (offset == 0 && !allowZeroOffset)
                 return model;
 
             if (!RCBinary.InRange(data, offset, HeaderSize))
@@ -146,6 +169,107 @@ namespace RatchetImport
                 model.ReadAnimations(data, offset, animationCount);
 
             return model;
+        }
+
+        /// <summary>
+        /// A tie or shrub: the static scenery models. No bones, no moves. Header (0x40 bytes):
+        ///   0x10 vertices (pos, normal)  0x14 uvs            0x18 indices
+        ///   0x1C texture configs         0x24 vertex count   0x28 config count (i16)
+        /// Tie texture configs are 0x18 bytes, shrub ones 0x10.
+        /// </summary>
+        public static RCMobyModel ParseStatic(byte[] data, int offset, short modelId, int configSize)
+        {
+            var model = new RCMobyModel();
+            model.id = modelId;
+
+            if (!RCBinary.InRange(data, offset, 0x40))
+                throw new ArgumentOutOfRangeException("offset", "Model header at 0x" + offset.ToString("X") + " is outside the file.");
+
+            int vertexPointer = RCBinary.I32(data, offset + 0x10);
+            int uvPointer = RCBinary.I32(data, offset + 0x14);
+            int indexPointer = RCBinary.I32(data, offset + 0x18);
+            int configPointer = RCBinary.I32(data, offset + 0x1C);
+            int vertexCount = RCBinary.I32(data, offset + 0x24);
+            int configCount = RCBinary.I16(data, offset + 0x28);
+
+            if (vertexCount < 0 || !RCBinary.InRange(data, vertexPointer, vertexCount * 0x18)
+                || !RCBinary.InRange(data, uvPointer, vertexCount * 0x08)
+                || !RCBinary.InRange(data, configPointer, configCount * configSize))
+            {
+                model.warnings.Add("Geometry is outside the file; skipped.");
+                return model;
+            }
+
+            int start = (configSize == 0x18) ? 0x08 : 0x04;
+            int indexCount = 0;
+
+            for (int i = 0; i < configCount; i++)
+            {
+                int o = configPointer + i * configSize;
+                var config = new RCTextureConfig
+                {
+                    textureId = RCBinary.I32(data, o),
+                    start = RCBinary.I32(data, o + start),
+                    size = RCBinary.I32(data, o + start + 0x04),
+                    mode = RCBinary.I32(data, o + configSize - 0x04)
+                };
+
+                model.textureConfigs.Add(config);
+                indexCount += config.size;
+            }
+
+            model.positions = new Vector3[vertexCount];
+            model.normals = new Vector3[vertexCount];
+            model.uvs = new Vector2[vertexCount];
+
+            for (int i = 0; i < vertexCount; i++)
+            {
+                int v = vertexPointer + i * 0x18;
+                int t = uvPointer + i * 0x08;
+                model.positions[i] = RCBinary.V3(data, v);
+                model.normals[i] = RCBinary.V3(data, v + 0x0C);
+                model.uvs[i] = new Vector2(RCBinary.F32(data, t), RCBinary.F32(data, t + 0x04));
+            }
+
+            model.indices = model.ReadIndices(data, indexPointer, indexCount);
+            return model;
+        }
+
+        /// <summary>An armor file's mesh on Ratchet's skeleton, with his moves.</summary>
+        public static RCMobyModel ParseArmor(byte[] data, int meshPointer, RCMobyModel ratchet)
+        {
+            var model = new RCMobyModel();
+            model.size = ratchet.size;
+
+            if (meshPointer > 0)
+                model.ReadMesh(data, 0, meshPointer);
+
+            model.boneCount = ratchet.boneCount;
+            model.bones = ratchet.bones;
+            model.animations.AddRange(ratchet.animations);
+            return model;
+        }
+
+        /// <summary>How many texture slots a model uses: its highest texture id plus one.</summary>
+        public static int TextureSpan(byte[] data, int offset)
+        {
+            if (offset <= 0 || !RCBinary.InRange(data, offset, HeaderSize))
+                return 0;
+
+            int mesh = offset + RCBinary.I32(data, offset);
+            if (mesh == offset || !RCBinary.InRange(data, mesh, MeshHeaderSize))
+                return 0;
+
+            int count = RCBinary.I32(data, mesh);
+            int configs = offset + RCBinary.I32(data, mesh + 0x08);
+            if (count <= 0 || configs == offset || !RCBinary.InRange(data, configs, count * TextureConfigSize))
+                return 0;
+
+            int span = 0;
+            for (int i = 0; i < count; i++)
+                span = Math.Max(span, RCBinary.I32(data, configs + i * TextureConfigSize) + 1);
+
+            return span;
         }
 
         /// <summary>
@@ -184,9 +308,14 @@ namespace RatchetImport
             for (int i = 0; i < textureConfigs.Count; i++)
                 indexCount += textureConfigs[i].size;
 
+            // Metal configs count their start from the first textured index, so it has to
+            // be moved to where the metal indices begin.
             int metalIndexCount = 0;
             for (int i = 0; i < metalTextureConfigs.Count; i++)
+            {
+                metalTextureConfigs[i].start -= indexCount;
                 metalIndexCount += metalTextureConfigs[i].size;
+            }
 
             if (vertexCount > 0 && vertexPointer > 0)
                 ReadVertices(data, baseOffset + vertexPointer, vertexCount);
@@ -195,12 +324,16 @@ namespace RatchetImport
                 indices = ReadIndices(data, baseOffset + indexPointer, indexCount);
 
             // Metal vertices follow the textured ones; metal indices follow the
-            // textured ones, and are numbered from zero against the metal vertices.
+            // textured ones and go on counting where the textured vertices end.
             if (metalVertexCount > 0 && vertexPointer > 0)
                 ReadMetalVertices(data, baseOffset + vertexPointer + vertexCount * VertexSize, metalVertexCount);
 
             if (metalIndexCount > 0 && indexPointer > 0)
+            {
                 metalIndices = ReadIndices(data, baseOffset + indexPointer + indexCount * 2, metalIndexCount);
+                for (int i = 0; i < metalIndices.Length; i++)
+                    metalIndices[i] = (ushort) (metalIndices[i] - vertexCount);
+            }
         }
 
         /// <summary>Texture config entry (0x10): texture id, first index, index count, mode flags.</summary>
@@ -430,33 +563,54 @@ namespace RatchetImport
             for (int i = 0; i < animationCount; i++)
             {
                 int animOffset = RCBinary.I32(data, table + i * 4);
-                var animation = new RCAnimation();
-
-                if (animOffset > 0 && RCBinary.InRange(data, baseOffset + animOffset, 0x1C))
-                {
-                    int header = baseOffset + animOffset;
-                    int frameCount = data[header + 0x10];
-                    animation.speed = RCBinary.F32(data, header + 0x18);
-
-                    int frameTable = header + 0x1C;
-                    if (RCBinary.InRange(data, frameTable, frameCount * 4))
-                    {
-                        for (int f = 0; f < frameCount; f++)
-                        {
-                            int frameOffset = RCBinary.I32(data, frameTable + f * 4);
-                            RCFrame frame = ReadFrame(data, baseOffset + frameOffset);
-                            if (frame != null)
-                                animation.frames.Add(frame);
-                        }
-                    }
-                    else
-                    {
-                        warnings.Add("Animation " + i + " has a frame table outside the file.");
-                    }
-                }
-
-                animations.Add(animation);
+                animations.Add(animOffset > 0 ? ReadAnimation(data, baseOffset, animOffset, i) : new RCAnimation());
             }
+        }
+
+        /// <summary>
+        /// Ratchet's moves are listed in a table of their own: one absolute offset per
+        /// animation, with the frame offsets relative to that animation.
+        /// </summary>
+        internal void ReadPlayerAnimations(byte[] data, int table)
+        {
+            int count = animations.Count;
+            if (table <= 0 || !RCBinary.InRange(data, table, count * 4))
+                return;
+
+            animations.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                int offset = RCBinary.I32(data, table + i * 4);
+                animations.Add(offset > 0 ? ReadAnimation(data, offset, 0, i) : new RCAnimation());
+            }
+        }
+
+        private RCAnimation ReadAnimation(byte[] data, int baseOffset, int animOffset, int index)
+        {
+            var animation = new RCAnimation();
+            int header = baseOffset + animOffset;
+
+            if (!RCBinary.InRange(data, header, 0x1C))
+                return animation;
+
+            int frameCount = data[header + 0x10];
+            animation.speed = RCBinary.F32(data, header + 0x18);
+
+            int frameTable = header + 0x1C;
+            if (!RCBinary.InRange(data, frameTable, frameCount * 4))
+            {
+                warnings.Add("Animation " + index + " has a frame table outside the file.");
+                return animation;
+            }
+
+            for (int f = 0; f < frameCount; f++)
+            {
+                RCFrame frame = ReadFrame(data, baseOffset + RCBinary.I32(data, frameTable + f * 4), boneCount, warnings);
+                if (frame != null)
+                    animation.frames.Add(frame);
+            }
+
+            return animation;
         }
 
         /// <summary>
@@ -469,7 +623,7 @@ namespace RatchetImport
         /// entry is three int16 plus a bone index byte and a flag byte; scales are
         /// scaled by 4096 and translations by 1024.
         /// </summary>
-        private RCFrame ReadFrame(byte[] data, int offset)
+        internal static RCFrame ReadFrame(byte[] data, int offset, int boneCount, List<string> warnings)
         {
             if (!RCBinary.InRange(data, offset, 0x10))
             {

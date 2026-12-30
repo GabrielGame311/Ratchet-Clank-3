@@ -1051,7 +1051,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Cinemachine::Cinemachine.CinemachineOrbitalTransposer
   m_BindingMode: 5
-  m_FollowOffset: {x: 0, y: 2, z: -7}
+  m_FollowOffset: {x: 0, y: 3, z: -4.7}
   m_XDamping: 0.2
   m_YDamping: 0.3
   m_ZDamping: 0.2
@@ -23621,8 +23621,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5543905689527651196}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.0005113057, y: 0.849748, z: 0.0008241318, w: 0.5271883}
-  m_LocalPosition: {x: -0.000011818539, y: 2.0447622e-13, z: 0.0000029733499}
+  m_LocalRotation: {x: 0.07304062, y: 0.68984634, z: -0.07029178, w: 0.71682376}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -23657,7 +23657,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40
+    FieldOfView: 60
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -23703,7 +23703,7 @@ Transform:
   m_GameObject: {fileID: 5543905689837884224}
   serializedVersion: 2
   m_LocalRotation: {x: 0.000000013065067, y: 0.58991575, z: -0.0000000025957487, w: 0.8074648}
-  m_LocalPosition: {x: 5.052243, y: 9.57504, z: 33.129635}
+  m_LocalPosition: {x: -7.6049347, y: 14.262552, z: 21.171518}
   m_LocalScale: {x: 3.1362894, y: 3.1362903, z: 3.1362906}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -24053,11 +24053,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 6826329526788457822}
-  groundLayer:
-    serializedVersion: 2
-    m_Bits: 2039
-  ySmoothSpeed: 5
   playerController: {fileID: 3957815001026341203}
+  ySmoothSpeed: 5
+  fallSmoothSpeed: 15
+  jumpDeadZone: 2
+  snapDistance: 10
+  ziplineDistance: 6.5
+  ziplineHeight: 1.2
+  ziplineSide: 1.6
+  ziplineBlendTime: 0.7
 --- !u!1 &5543905690669698790
 GameObject:
   m_ObjectHideFlags: 3
@@ -24161,8 +24165,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5543905690698983588}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.0005113057, y: 0.849748, z: 0.0008241318, w: 0.5271883}
-  m_LocalPosition: {x: -0.000011818539, y: 2.0447622e-13, z: 0.0000029733499}
+  m_LocalRotation: {x: 0.07304062, y: 0.68984634, z: -0.07029178, w: 0.71682376}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -24197,7 +24201,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40
+    FieldOfView: 60
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -24380,8 +24384,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5543905690906127841}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.0005113057, y: 0.849748, z: 0.0008241318, w: 0.5271883}
-  m_LocalPosition: {x: -0.000011818539, y: 2.0447622e-13, z: 0.0000029733499}
+  m_LocalRotation: {x: 0.07304062, y: 0.68984634, z: -0.07029178, w: 0.71682376}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -24416,7 +24420,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40
+    FieldOfView: 60
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -26355,7 +26359,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Cinemachine::Cinemachine.CinemachineOrbitalTransposer
   m_BindingMode: 5
-  m_FollowOffset: {x: 0, y: 2, z: -7}
+  m_FollowOffset: {x: 0, y: 3, z: -4.7}
   m_XDamping: 0.2
   m_YDamping: 0.3
   m_ZDamping: 0.2
@@ -27576,30 +27580,35 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4005ae10ba798264fa4add4079a089c9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  IsJump: 0
-  collision: 0
-  isSwimming: 0
-  cine: {fileID: 5543905689837884226}
-  Ground: 0
-  MyCam: {fileID: 6826329527935379791}
-  Speed: 7
   MyController: {fileID: 6826329526788457817}
-  Gravity: 32
-  _directionY: 0
   anime: {fileID: 8775588196781613271}
-  Boots: 0
-  bootsspeed: 15
-  particle_boot: {fileID: 2501127056451927050}
-  JumpSpeed: 10.2
-  gravity: 1
-  ISHelikopter: 0
-  isGliding: 0
-  FlySpeed: 1.5
-  doublejump: 0
-  doublejumpMultiple: 1
+  MyCam: {fileID: 6826329527935379791}
   cameraTransform: {fileID: 6826329527935379789}
-  CanMove: 1
-  StartJump: 0
+  cine: {fileID: 5543905689837884226}
+  particle_boot: {fileID: 2501127056451927050}
+  Speed: 7
+  groundAcceleration: 70
+  airAcceleration: 40
+  turnSpeed: 16
+  Gravity: 32
+  JumpSpeed: 10.2
+  doublejumpMultiple: 1
+  jumpCutGravityMultiplier: 1.35
+  coyoteTime: 0.12
+  jumpBufferTime: 0.12
+  maxFallSpeed: 8.5
+  crouchKey: 99
+  highJumpMultiple: 1.35
+  longJumpSpeed: 12
+  longJumpHeightMultiple: 0.39
+  longJumpGravity: 6.5
+  longJumpSlowdown: 3
+  wallJumpSpeed: 9
+  wallJumpHeightMultiple: 1.1
+  wallHoldTime: 0.6
+  wallSlideSpeed: 1
+  wallJumpLockTime: 0.3
+  ziplineHangHeight: 1.5
   glideDescentSpeed: 1.5
   glideSmoothness: 8
   jumpSound: {fileID: 8300000, guid: 338fd55d169dfc146adb2243b3ab20f5, type: 3}
@@ -27609,12 +27618,38 @@ MonoBehaviour:
   landSound: {fileID: 8300000, guid: 1515dfddff20b14459867d5133a0e4e7, type: 3}
   landVolume: 0.8
   soundPitch: 0.92
+  bootsspeed: 15
+  bootsDuration: 2
+  bootsJumpGrace: 0.25
+  bootsStartTime: 0.12
+  bootsAcceleration: 160
+  bootsDoubleTapTime: 0.3
   bootsStartSound: {fileID: 8300000, guid: 7bde698f2c3095e4eba4de7d33e98b27, type: 3}
+  bootsStartVolume: 0.4
   bootsLoopSound: {fileID: 8300000, guid: 13dec932726648fcbec453e993352e97, type: 3}
-  lastClickTime: 0
+  bootsLoopVolume: 0.25
+  shootSlideTime: 0.5
+  shootJumpWindow: 0.7
+  bootsJumpSpeed: 14
+  bootsJumpHeightMultiple: 1.3
+  bootsFlipSpeed: 12.5
+  bootsFlipHeightMultiple: 1.3
+  flipTapTime: 0.4
+  climbHorizontalSpeed: 3
+  CanMove: 1
+  gravity: 1
+  isSwimming: 0
+  collision: 0
+  Ground: 0
+  IsJump: 0
+  ISHelikopter: 0
+  isGliding: 0
   isClimbing: 0
   climbCooldown: 0
-  climbHorizontalSpeed: 3
+  doublejump: 0
+  Boots: 0
+  lastClickTime: 0
+  _directionY: 0
 --- !u!114 &477421336574646907
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27800,6 +27835,8 @@ MonoBehaviour:
   helicopterFallSpeed: 5
   isHelicoptering: 0
   Armor: {fileID: 0}
+  notGround: {fileID: 0}
+  steerFrom: {fileID: 0}
   modelTransform: {fileID: 8786461966377871154}
 --- !u!114 &3957815001026341202
 MonoBehaviour:
@@ -27945,8 +27982,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6826329527935379794}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.00007331613, y: 0.99713826, z: 0.0009670945, w: -0.07559381}
-  m_LocalPosition: {x: 5.0522075, y: 9.57504, z: 33.12975}
+  m_LocalRotation: {x: 0.017511513, y: 0.97989225, z: -0.09984596, w: 0.1718587}
+  m_LocalPosition: {x: -7.6049347, y: 14.262552, z: 21.171518}
   m_LocalScale: {x: 0.65509707, y: 0.6550972, z: 0.6550972}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -27970,7 +28007,7 @@ Camera:
   m_ShutterSpeed: 0.005
   m_Aperture: 16
   m_FocusDistance: 10
-  m_FocalLength: 1.3737388
+  m_FocalLength: 0.86602545
   m_BladeCount: 5
   m_Curvature: {x: 2, y: 11}
   m_BarrelClipping: 0.25
@@ -27985,7 +28022,7 @@ Camera:
     height: 1
   near clip plane: 0.1
   far clip plane: 5000
-  field of view: 40
+  field of view: 60.000004
   orthographic: 0
   orthographic size: 10
   m_Depth: 0
@@ -36476,7 +36513,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Cinemachine::Cinemachine.CinemachineOrbitalTransposer
   m_BindingMode: 5
-  m_FollowOffset: {x: 0, y: 2, z: -7}
+  m_FollowOffset: {x: 0, y: 3, z: -4.7}
   m_XDamping: 0.2
   m_YDamping: 0.3
   m_ZDamping: 0.2
@@ -41211,6 +41248,10 @@ PrefabInstance:
       propertyPath: particle
       value: 
       objectReference: {fileID: 6134003736123946910}
+    - target: {fileID: 5790569783976838581, guid: 62c6bcae776c5914e8818f9d4b78aafe, type: 3}
+      propertyPath: FireDelay
+      value: 0.4
+      objectReference: {fileID: 0}
     - target: {fileID: 6932145439447861657, guid: 62c6bcae776c5914e8818f9d4b78aafe, type: 3}
       propertyPath: m_Layer
       value: 3
@@ -41800,15 +41841,10 @@ MonoBehaviour:
   isfiring: 0
   spawn: {fileID: 0}
   IsAmmo: 0
-  fire:
-    m_Name: 
-    m_Type: 0
-    m_ExpectedControlType: 
-    m_Id: 
-    m_Processors: 
-    m_Interactions: 
-    m_SingletonActionBindings: []
-    m_Flags: 0
+  FireDelay: 0.65
+  ShootAnimation: 0
+  Range: 13
+  Spread: 27
 --- !u!4 &4303213118855479442 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 32511e764fabbf14c938d8ec6e7ffc9b, type: 3}
@@ -44872,6 +44908,9 @@ MonoBehaviour:
   anime: {fileID: 0}
   animeWrench: {fileID: 0}
   wrnechsound: {fileID: 0}
+  hitSound: {fileID: 0}
+  slamSound: {fileID: 0}
+  swingPitch: {x: 0.9, y: 1.05}
   particleSplash: {fileID: 0}
   enemyLayer:
     serializedVersion: 2
@@ -44882,6 +44921,13 @@ MonoBehaviour:
   autoAimAngle: 60
   lungeDistance: 1
   damage: 0
+  hitReach: 1.6
+  spinRadius: 1.6
+  thirdHitMultiplier: 1.5
+  hyperStrikeMultiplier: 2
+  hyperHop: 5.5
+  hyperFallSpeed: 14
+  crouchKey: 99
   throwSpeed: 0
   returnDelay: 0
   throwDuration: 0
@@ -45472,6 +45518,9 @@ MonoBehaviour:
   anime: {fileID: 0}
   animeWrench: {fileID: 0}
   wrnechsound: {fileID: 6222212800312940472}
+  hitSound: {fileID: 0}
+  slamSound: {fileID: 0}
+  swingPitch: {x: 0.9, y: 1.05}
   particleSplash: {fileID: 2287357521623586535}
   enemyLayer:
     serializedVersion: 2
@@ -45482,6 +45531,13 @@ MonoBehaviour:
   autoAimAngle: 60
   lungeDistance: 1
   damage: 1
+  hitReach: 1.6
+  spinRadius: 1.6
+  thirdHitMultiplier: 1.5
+  hyperStrikeMultiplier: 2
+  hyperHop: 5.5
+  hyperFallSpeed: 14
+  crouchKey: 99
   throwSpeed: 0
   returnDelay: 0
   throwDuration: 0
@@ -46918,6 +46974,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 23601caf4d327f74b87903850327b5b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  damage: 50
+  reach: 4.5
+  sweepAngle: 90
+  hitHeight: 1.6
+  autoAimAngle: 30
+  wallLayers:
+    serializedVersion: 2
+    m_Bits: 192
+  lashMaterial: {fileID: 0}
+  lashColor: {r: 0.45, g: 0.35, b: 1, a: 1}
+  lashWidth: 0.35
+  restLength: 1.5
+  tipOffset: {x: -0.0095, y: -0.0046, z: -0.0019}
+  swingSound: {fileID: 0}
+  swingVolume: 0.7
+  hitSound: {fileID: 0}
+  hitVolume: 0.6
 --- !u!4 &7733984155611148134 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 4ebb81c10c4ed8544b14d2cefd02564c, type: 3}
@@ -48231,6 +48304,9 @@ MonoBehaviour:
   anime: {fileID: 0}
   animeWrench: {fileID: 0}
   wrnechsound: {fileID: 0}
+  hitSound: {fileID: 0}
+  slamSound: {fileID: 0}
+  swingPitch: {x: 0.9, y: 1.05}
   particleSplash: {fileID: 0}
   enemyLayer:
     serializedVersion: 2
@@ -48241,6 +48317,13 @@ MonoBehaviour:
   autoAimAngle: 60
   lungeDistance: 1
   damage: 0
+  hitReach: 1.6
+  spinRadius: 1.6
+  thirdHitMultiplier: 1.5
+  hyperStrikeMultiplier: 2
+  hyperHop: 5.5
+  hyperFallSpeed: 14
+  crouchKey: 99
   throwSpeed: 0
   returnDelay: 0
   throwDuration: 0
@@ -48358,15 +48441,10 @@ MonoBehaviour:
   isfiring: 0
   spawn: {fileID: 0}
   IsAmmo: 0
-  fire:
-    m_Name: 
-    m_Type: 0
-    m_ExpectedControlType: 
-    m_Id: 
-    m_Processors: 
-    m_Interactions: 
-    m_SingletonActionBindings: []
-    m_Flags: 0
+  FireDelay: 0.65
+  ShootAnimation: 0
+  Range: 13
+  Spread: 27
 --- !u!4 &9107811054423223955 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 32511e764fabbf14c938d8ec6e7ffc9b, type: 3}

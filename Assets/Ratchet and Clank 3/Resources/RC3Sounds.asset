@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84479be43c3af77488e6e739b7b30b28, type: 3}
+  m_Name: RC3Sounds
+  m_EditorClassIdentifier: Assembly-CSharp::RC3Sounds
+  Sounds:
+  - Name: Shock Blaster
+    Clips:
+    - {fileID: 8300000, guid: 2825717cd56686145b859d04c87c6552, type: 3}
+    - {fileID: 8300000, guid: ddea49c0abfa5c246a41c2c59ae3e167, type: 3}
+    - {fileID: 8300000, guid: ecb27c9b67a03484b8a14c09e5144fde, type: 3}
+    Together: 1
+    Volume: 0.9
+    Vary: 0.03
+    Reach: 80
+  - Name: Shock Cannon
+    Clips:
+    - {fileID: 8300000, guid: 4415cb9aff887eb44aef9ace9686cbed, type: 3}
+    - {fileID: 8300000, guid: b3c8194926397f54bae5c2960d391756, type: 3}
+    Together: 1
+    Volume: 0.9
+    Vary: 0.03
+    Reach: 80
+  - Name: Laser
+    Clips:
+    - {fileID: 8300000, guid: 34c7c1de8829d4545939a88f6847c578, type: 3}
+    Together: 1
+    Volume: 1
+    Vary: 0.03
+    Reach: 70
+  - Name: Stomp
+    Clips:
+    - {fileID: 8300000, guid: 0a1cebaf080b6f0439c12996785cca85, type: 3}
+    - {fileID: 8300000, guid: e5ef3e55f8602124981dccf2b0316509, type: 3}
+    Together: 1
+    Volume: 0.55
+    Vary: 0.05
+    Reach: 35
+  - Name: Step
+    Clips:
+    - {fileID: 8300000, guid: 58d3207dd21ca1349a9c69ba739716a7, type: 3}
+    - {fileID: 8300000, guid: a109d4facd2ad414d8fe58848804556a, type: 3}
+    - {fileID: 8300000, guid: a0d0907b719a5044b93d620b284948c0, type: 3}
+    Together: 0
+    Volume: 0.35
+    Vary: 0.05
+    Reach: 25
+  - Name: Robot hurt
+    Clips:
+    - {fileID: 8300000, guid: 58d3207dd21ca1349a9c69ba739716a7, type: 3}
+    - {fileID: 8300000, guid: a109d4facd2ad414d8fe58848804556a, type: 3}
+    - {fileID: 8300000, guid: a0d0907b719a5044b93d620b284948c0, type: 3}
+    Together: 0
+    Volume: 0.8
+    Vary: 0.04
+    Reach: 45
+  - Name: Robot notice
+    Clips:
+    - {fileID: 8300000, guid: 9a7f234e10147bf46a7ec54d7975122a, type: 3}
+    - {fileID: 8300000, guid: c65312e3c179bca45b1d6bf1a97444ee, type: 3}
+    Together: 1
+    Volume: 0.6
+    Vary: 0.04
+    Reach: 45
+  - Name: Explosion
+    Clips:
+    - {fileID: 8300000, guid: 91d34d6f48b2d484f97c8b85a882c59c, type: 3}
+    - {fileID: 8300000, guid: 69f5325b990716a4991e15dede182166, type: 3}
+    Together: 1
+    Volume: 1
+    Vary: 0.04
+    Reach: 90
+  - Name: Teleport
+    Clips:
+    - {fileID: 8300000, guid: 4f47ce61fdb85fd47bad6c3a3bf45f56, type: 3}
+    Together: 1
+    Volume: 0.9
+    Vary: 0.04
+    Reach: 60
+  - Name: Robot hit
+    Clips:
+    - {fileID: 8300000, guid: f9724fa1a9c6eb44985a2f73b4ea3b14, type: 3}
+    - {fileID: 8300000, guid: 47bd701e15270214d8f4844a29a424c9, type: 3}
+    Together: 1
+    Volume: 1
+    Vary: 0.03
+    Reach: 60

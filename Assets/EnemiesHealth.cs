@@ -61,6 +61,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
     private Rigidbody rb;
     private List<Material> cachedMaterials = new List<Material>();
     private bool damagish = false;
+    private bool dying = false, shattered = false;
     private float changeColorTimeTimer = 0.2f;
     
     private bool isCurrentlyInfected = false;
@@ -68,6 +69,9 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
     private float infectionTimer = 0f;
     private float currentInfectionDuration = 15f;
     private GameObject infectorClone;
+
+    public Transform Cutscene;
+
 
     private void Awake()
     {
@@ -85,6 +89,8 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
         }
     }
 
+   
+
     private void Start()
     {
         if (BossHealth)
@@ -94,6 +100,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
 
         if (anime == null) anime = GetComponentInChildren<Animator>();
         maxHealth = health;
+        HopBack.Fit(this);
 
         StartCoroutine(LaserInitializationWait());
         FindTarget();
@@ -255,11 +262,18 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
         TryGetComponent(out DropshipReaction dropship);
         if (dropship != null && dropship.Exploded) return;
 
+        bool hops = TryGetComponent(out HopBack _);
+        if (dying) return;
+
+        // A laser robot takes several hits, and hops back from each one
+        if (TryGetComponent(out ThyrranoidLaser laser)) damage = laser.Soften(damage);
+
         health -= damage;
         damagish = true;
         changeColorTimeTimer = colorChangeDuration;
 
-        if (DamageExplode && ExplodePrefab != null)
+        // The laser robots only come apart when they die
+        if (DamageExplode && ExplodePrefab != null && laser == null)
         {
             SpawnExplosion();
             DamageExplode = false;
@@ -280,15 +294,16 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
             }
         }
 
-        // Dropships rock from hits in DropshipReaction instead
-        if (dropship == null && damage > 2 && rb != null)
+        // Dropships rock from hits in DropshipReaction instead, and the laser robots hop back in ThyrranoidLaser
+        bool robot = laser != null || hops;
+        if (dropship == null && !robot && damage > 2 && rb != null)
         {
             Vector3 jumpDirection = -transform.forward + Vector3.up * 0.5f;
             rb.AddForce(jumpDirection.normalized * DamageHitRange, ForceMode.Impulse);
             if (anime != null) anime.SetTrigger("Damage");
         }
 
-        if (animes != null) animes.SetTrigger("DamageRed");
+        if (animes != null && !robot) animes.SetTrigger("DamageRed");
     }
 
     public void Die()
@@ -298,6 +313,26 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
         {
             dropship.Explode();
             return;
+        }
+
+        // The small Thyrraguise are thrown on their backs and burn up. HopBack removes them when the fire starts
+        if (TryGetComponent(out HopBack small))
+        {
+            dying = true;
+            foreach (MonoBehaviour script in GetComponents<MonoBehaviour>())
+                if (script != this && script != small) script.enabled = false;
+            small.Perish();
+            return;
+        }
+
+        // A laser robot blows up at once and falls to pieces, also in the middle of its hop
+        float wait = ExplodeTime;
+        if (TryGetComponent(out ThyrranoidLaser _))
+        {
+            dying = true;
+            wait = 0f;
+            foreach (Material mat in cachedMaterials) mat.color = startColor;
+            shattered = RC3Fx.Shatter(gameObject, transform.position + Vector3.up * 1.6f);
         }
 
         if (anime != null) anime.SetTrigger("Die");
@@ -315,7 +350,7 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
             }
         }
 
-        Destroy(gameObject, ExplodeTime);
+        Destroy(gameObject, wait);
     }
 
     public void takedamage()
@@ -338,6 +373,9 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
 
     private void OnDestroy()
     {
+        // Scenen stängs: ingen har dött
+        if (!gameObject.scene.isLoaded) return;
+
         // Grant XP
         WeaponsUI ui = Escaped ? null : FindObjectOfType<WeaponsUI>();
         if (ui != null)
@@ -348,7 +386,14 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
         // Destroy active particle clone, NOT prefab asset
         if (infectorClone != null) Destroy(infectorClone);
 
-        if (!Escaped && !DamageExplode && ExplodePrefab != null)
+        // Thyrra-robotarna går upp i ett litet eldklot och faller i bitar
+        if (!Escaped && GetComponent<ThyrranoidLaser>() != null)
+        {
+            RC3Fx.Explosion(transform.position + Vector3.up * 1.6f, 0.75f);
+            RC3Sounds.Play("Explosion", transform.position + Vector3.up * 1.6f);
+        }
+
+        if (!Escaped && !DamageExplode && !shattered && ExplodePrefab != null)
         {
             SpawnExplosion();
         }
@@ -391,6 +436,10 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
         {
             gl.IsShooting = false;
         }
+        if(Cutscene != null)
+        {
+           Cutscene.gameObject.SetActive(true);
+        }
     }
 
     private IEnumerator LaserInitializationWait()
@@ -403,4 +452,4 @@ public class EnemiesHealth : MonoBehaviour, IInfectable
             laser.SePlayer = true;
         }
     }
-}
+}

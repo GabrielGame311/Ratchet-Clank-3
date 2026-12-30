@@ -17,8 +17,23 @@ namespace RatchetImport
         public const byte FormatBC2 = 0x87;
         public const byte FormatBC3 = 0x88;
 
-        /// <summary>Reads one texture's slice of vram.ps3.</summary>
+        /// <summary>
+        /// Reads one texture's pixel data, from its own file when it has one and from
+        /// the level's vram.ps3 otherwise.
+        /// </summary>
         public static byte[] ReadPayload(Stream vram, RCTextureHeader header)
+        {
+            if (header.payloadPath == null)
+                return vram == null ? null : ReadSlice(vram, header);
+
+            if (!File.Exists(header.payloadPath))
+                return null;
+
+            using (var file = new FileStream(header.payloadPath, FileMode.Open, FileAccess.Read))
+                return ReadSlice(file, header);
+        }
+
+        private static byte[] ReadSlice(Stream vram, RCTextureHeader header)
         {
             if (header.vramLength <= 0 || header.vramPointer < 0 || header.vramPointer >= vram.Length)
                 return null;
@@ -37,6 +52,50 @@ namespace RatchetImport
             }
 
             return read == length ? buffer : null;
+        }
+
+        /// <summary>Whether any pixel is see-through, without decoding the colours.</summary>
+        public static bool HasAlpha(byte[] payload, int blocks, bool bc1)
+        {
+            for (int b = 0; b < blocks; b++)
+            {
+                int o = b * (bc1 ? 8 : 16);
+
+                if (bc1)
+                {
+                    // Only blocks whose first colour is not the larger have a see-through entry (3).
+                    if ((payload[o] | payload[o + 1] << 8) > (payload[o + 2] | payload[o + 3] << 8))
+                        continue;
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int row = payload[o + 4 + i];
+                        if ((row & row >> 1 & 0x55) != 0)
+                            return true;
+                    }
+                    continue;
+                }
+
+                int a0 = payload[o], a1 = payload[o + 1];
+                if (a0 > a1 && a1 >= 250)
+                    continue;
+
+                ulong bits = 0;
+                for (int i = 0; i < 6; i++)
+                    bits |= (ulong) payload[o + 2 + i] << (8 * i);
+
+                for (int i = 0; i < 16; i++)
+                {
+                    int code = (int) (bits >> (3 * i) & 7);
+                    int alpha = code == 0 ? a0 : code == 1 ? a1
+                        : a0 > a1 ? ((8 - code) * a0 + (code - 1) * a1) / 7
+                        : code == 6 ? 0 : code == 7 ? 255 : ((6 - code) * a0 + (code - 1) * a1) / 5;
+                    if (alpha < 250)
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         public static bool IsSupported(byte compressionFormat)
