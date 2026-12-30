@@ -13,6 +13,7 @@ public class AmmoCrate : MonoBehaviour
     public Transform Ammo;
     bool down = false;
     public GameObject spawn;
+    public AudioClip breakSound;
     // Start is called before the first frame update
     void Start()
     {
@@ -28,6 +29,9 @@ public class AmmoCrate : MonoBehaviour
 
     private void OnDestroy()
     {
+        // Körs även när scenen stängs, då ska inget nytt skapas
+        if (!gameObject.scene.isLoaded) return;
+        if (breakSound != null) AudioSource.PlayClipAtPoint(breakSound, transform.position);
         Instantiate(Cracked, transform.position, transform.rotation);
         Instantiate(Ammo, spawn.transform.position, transform.rotation);
     }

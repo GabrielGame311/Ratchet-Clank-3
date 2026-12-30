@@ -31,7 +31,7 @@ public class HackerObjekt : MonoBehaviour
     {
         if (isHackerGame)
         {
-            if (Input.GetKeyDown(KeyCode.E))
+            if (GameInput.InteractDown())
             {
                 StartCoroutine(StartaHackerSekvens());
             }

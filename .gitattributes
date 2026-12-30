@@ -23,3 +23,12 @@
 *.zip filter=lfs diff=lfs merge=lfs -text
 Assets/Import/Sound/allrac3/**/*.wav -filter -diff -merge
 Assets/Import/Enemies/**/*.wav -filter -diff -merge
+
+# Vanliga filer i stället för LFS (gratiskvoten är full)
+"/Assets/Cutscene/**" -filter -diff -merge
+"/Assets/Import/MapRescources/HolostarStudios/**" -filter -diff -merge
+"/Assets/Import/Scruw/level1/**" -filter -diff -merge
+"/Assets/Ratchet and Clank 3/MovieScene/**" -filter -diff -merge
+"/Assets/Ratchet and Clank 3/Scenes/Holostar Studios/**" -filter -diff -merge
+"/Assets/Ratchet and Clank 3/soundeffcet/RC3/**" -filter -diff -merge
+"/Assets/Ratchet and Clank 3/Scenes/Holostar Studios/RedArmor.fbx" filter=lfs diff=lfs merge=lfs -text

@@ -38,7 +38,7 @@ public class IntroScene : MonoBehaviour
 
         if(currentClipIndex == 1)
         {
-            if (Input.GetKeyDown(KeyCode.Space))
+            if (GameInput.JumpDown)
             {
                 SceneManager.LoadScene("MainMenu");
             }

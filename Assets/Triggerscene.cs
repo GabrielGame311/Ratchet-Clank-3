@@ -15,7 +15,9 @@ public class Triggerscene : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        
+        // Utan egen Timeline: skeppet flyger iväg som i spelet när spelaren går ombord
+        if (playable == null && RangerShip != null && RangerShip.GetComponent<RangerShipDeparture>() == null)
+            RangerShip.AddComponent<RangerShipDeparture>();
     }
 
     // Update is called once per frame
@@ -28,6 +30,12 @@ public class Triggerscene : MonoBehaviour
     {
         if(other.tag == "Player")
         {
+            if (playable == null)
+            {
+                Depart();
+                return;
+            }
+
             Freefall.SetActive(true);
             RangerShip.transform.position = SpawnPoint.transform.position;
             player = other.gameObject;
@@ -37,6 +45,40 @@ public class Triggerscene : MonoBehaviour
             playable.Play();
         }
     }
+    // Spelaren kan stå här redan när skeppet landar
+    private void OnTriggerStay(Collider other)
+    {
+        if (playable == null && other.CompareTag("Player")) Depart();
+    }
+
+    private void Depart()
+    {
+        if (RangerShip == null || !RangerShip.TryGetComponent(out RangerShipDeparture departure) || !departure.Ready) return;
+
+        departure.Play(() =>
+        {
+            if (Freefall != null) Freefall.SetActive(true);
+
+            // Leder avfärden ingenstans står spelaren kvar på plattformen när bilden kommer tillbaka
+            if (Freefall == null && SpawnPoint == null) BackToCheckpoint();
+
+            // Skeppet som spelaren hoppar ur ligger i uppdraget (Ms1). När det slås på tar ShipFreefall över
+            for (Transform t = SpawnPoint; t != null; t = t.parent)
+                t.gameObject.SetActive(true);
+        });
+    }
+
+    private static void BackToCheckpoint()
+    {
+        GameObject who = GameObject.FindGameObjectWithTag("Player");
+        if (who == null || !TempCheckpoint.HasCheckpoint) return;
+
+        bool walks = who.TryGetComponent(out CharacterController body) && body.enabled;
+        if (walks) body.enabled = false;
+        who.transform.position = TempCheckpoint.CheckpointPos;
+        if (walks) body.enabled = true;
+    }
+
     private void OnDirectorStopped(PlayableDirector director)
     {
         // Check if the stopped PlayableDirector is the one we're interested in.

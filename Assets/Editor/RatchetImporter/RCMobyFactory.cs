@@ -1,9 +1,24 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using UnityEditor;
 using UnityEngine;
 
 namespace RatchetImport
 {
+    /// <summary>What a submesh is drawn with: a texture, and whether its alpha means anything.</summary>
+    public struct RCMaterialSlot
+    {
+        public int textureId;
+        public bool opaque;
+
+        public RCMaterialSlot(int textureId, bool opaque)
+        {
+            this.textureId = textureId;
+            this.opaque = opaque;
+        }
+    }
+
     /// <summary>
     /// Turns parsed moby data into live Unity objects: meshes, bone hierarchies,
     /// animation clips, textures and materials. Nothing here touches the
@@ -78,15 +93,21 @@ namespace RatchetImport
         /// <summary>Marks a submesh as belonging to the chrome pass rather than a level texture.</summary>
         public const int ChromeTextureId = -2;
 
-        public static Mesh BuildMesh(RCMobyModel model, float scale, List<int> submeshTextureIds, List<string> warnings)
+        public static Mesh BuildMesh(RCMobyModel model, float scale, List<RCMaterialSlot> slots, List<string> warnings)
         {
-            return BuildMesh(model, scale, true, submeshTextureIds, warnings);
+            return BuildMesh(model, scale, true, slots, warnings);
         }
 
         public static Mesh BuildMesh(RCMobyModel model, float scale, bool includeChrome,
-            List<int> submeshTextureIds, List<string> warnings)
+            List<RCMaterialSlot> slots, List<string> warnings)
         {
             int texturedCount = model.VertexCount;
+            if (includeChrome && model.MetalVertexCount > 0 && Shader.Find(ChromeShaderName) == null)
+            {
+                warnings.Add("The shader " + ChromeShaderName + " is missing, so the chrome was left out.");
+                includeChrome = false;
+            }
+
             int chromeCount = includeChrome ? model.MetalVertexCount : 0;
             int vertexCount = texturedCount + chromeCount;
 
@@ -150,7 +171,7 @@ namespace RatchetImport
                     continue;
 
                 submeshes.Add(triangles);
-                submeshTextureIds.Add(config.textureId);
+                slots.Add(new RCMaterialSlot(config.textureId, config.IgnoresAlpha));
             }
 
             if (submeshes.Count == 0 && model.indices.Length > 0)
@@ -163,7 +184,7 @@ namespace RatchetImport
                 if (triangles.Length > 0)
                 {
                     submeshes.Add(triangles);
-                    submeshTextureIds.Add(-1);
+                    slots.Add(new RCMaterialSlot(-1, true));
                 }
             }
 
@@ -177,7 +198,7 @@ namespace RatchetImport
                     continue;
 
                 submeshes.Add(triangles);
-                submeshTextureIds.Add(ChromeTextureId);
+                slots.Add(new RCMaterialSlot(ChromeTextureId, true));
             }
 
             mesh.subMeshCount = submeshes.Count;
@@ -392,6 +413,31 @@ namespace RatchetImport
 
         // ----------------------------------------------------------- animation
 
+        /// <summary>Where each bone sits below the model, as animation clips name it.</summary>
+        public static string[] BonePaths(RCMobyModel model)
+        {
+            var paths = new string[model.boneCount];
+            for (int i = 0; i < paths.Length; i++)
+            {
+                int parent = model.bones[i].parent;
+                paths[i] = (parent >= 0 ? paths[parent] + "/" : "") + "Bone_" + i.ToString("D2");
+            }
+            return paths;
+        }
+
+        /// <summary>
+        /// A bone's rest rotation relative to its parent, in game space like the ones in
+        /// <see cref="RCFrame"/>.
+        /// </summary>
+        public static Quaternion RestRotation(RCMobyModel model, int bone)
+        {
+            Matrix4x4 local = SwapYZ(model.bones[bone].inverseBind).inverse;
+            int parent = model.bones[bone].parent;
+            if (parent >= 0)
+                local = SwapYZ(model.bones[parent].inverseBind) * local;
+            return SwapYZ(local.rotation);
+        }
+
         /// <summary>
         /// Per-frame timestamps for an animation. The header speed wins when set;
         /// otherwise each frame carries its own. Both are a fraction of 60 fps.
@@ -425,7 +471,8 @@ namespace RatchetImport
             boneScale = frame.hasScale[bone] ? SwapYZ(frame.scales[bone]) : Vector3.one;
         }
 
-        public static AnimationClip BuildClip(RCMobyModel model, RCAnimation animation, string[] bonePaths, float scale)
+        public static AnimationClip BuildClip(RCMobyModel model, RCAnimation animation, string[] bonePaths, float scale,
+            float tolerance = 0f)
         {
             int frameCount = animation.frames.Count;
             int boneCount = model.boneCount;
@@ -434,6 +481,11 @@ namespace RatchetImport
 
             var clip = new AnimationClip();
             clip.frameRate = 60f;
+
+            // Collected and handed over in one call: setting curves one at a time makes
+            // Unity rebuild the clip for each, which takes minutes on Ratchet's moves.
+            var bindings = new List<EditorCurveBinding>(boneCount * 10);
+            var curves = new List<AnimationCurve>(boneCount * 10);
 
             var px = new float[frameCount];
             var py = new float[frameCount];
@@ -477,25 +529,51 @@ namespace RatchetImport
                     sz[f] = boneScale.z;
                 }
 
-                SetCurve(clip, path, "m_LocalPosition.x", times, px);
-                SetCurve(clip, path, "m_LocalPosition.y", times, py);
-                SetCurve(clip, path, "m_LocalPosition.z", times, pz);
-
-                SetCurve(clip, path, "m_LocalRotation.x", times, rx);
-                SetCurve(clip, path, "m_LocalRotation.y", times, ry);
-                SetCurve(clip, path, "m_LocalRotation.z", times, rz);
-                SetCurve(clip, path, "m_LocalRotation.w", times, rw);
-
-                SetCurve(clip, path, "m_LocalScale.x", times, sx);
-                SetCurve(clip, path, "m_LocalScale.y", times, sy);
-                SetCurve(clip, path, "m_LocalScale.z", times, sz);
+                AddCurves(bindings, curves, path, "m_LocalPosition", LinearCurves(times, tolerance, px, py, pz));
+                AddCurves(bindings, curves, path, "m_LocalRotation", LinearCurves(times, tolerance, rx, ry, rz, rw));
+                AddCurves(bindings, curves, path, "m_LocalScale", LinearCurves(times, tolerance, sx, sy, sz));
             }
 
-            clip.EnsureQuaternionContinuity();
+            AnimationUtility.SetEditorCurves(clip, bindings.ToArray(), curves.ToArray());
+
+            // Not followed by EnsureQuaternionContinuity: the rotations are continuous already,
+            // and it would replace the straight lines with smooth ones that swing past the keys.
             return clip;
         }
 
-        private static void SetCurve(AnimationClip clip, string path, string property, float[] times, float[] values)
+        /// <summary>Adds the x, y, z (and w) curves of one transform property.</summary>
+        public static void AddCurves(List<EditorCurveBinding> bindings, List<AnimationCurve> curves,
+            string path, string property, AnimationCurve[] parts)
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                bindings.Add(EditorCurveBinding.FloatCurve(path, typeof(Transform), property + "." + "xyzw"[i]));
+                curves.Add(parts[i]);
+            }
+        }
+
+        /// <summary>
+        /// Straight lines between the given values. With a tolerance, moments where a line
+        /// between the neighbours already hits every component are left out; a cutscene has
+        /// thousands of them per bone. All components keep the same moments, because Unity
+        /// stores them together.
+        /// </summary>
+        public static AnimationCurve[] LinearCurves(float[] times, float tolerance, params float[][] values)
+        {
+            int[] kept = tolerance > 0f && times.Length > 2 ? Thin(times, values, tolerance) : null;
+            float[] at = kept == null ? times : Array.ConvertAll(kept, k => times[k]);
+
+            var result = new AnimationCurve[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                float[] all = values[i];
+                result[i] = LinearCurve(at, kept == null ? all : Array.ConvertAll(kept, k => all[k]));
+            }
+
+            return result;
+        }
+
+        private static AnimationCurve LinearCurve(float[] times, float[] values)
         {
             bool constant = true;
             for (int i = 1; i < values.Length; i++)
@@ -509,9 +587,9 @@ namespace RatchetImport
 
             if (constant)
             {
-                clip.SetCurve(path, typeof(Transform), property, AnimationCurve.Constant(times[0], times[times.Length - 1], values[0]));
-                return;
+                return AnimationCurve.Constant(times[0], times[times.Length - 1], values[0]);
             }
+
 
             var keys = new Keyframe[times.Length];
             for (int i = 0; i < times.Length; i++)
@@ -530,10 +608,115 @@ namespace RatchetImport
                 keys[i] = new Keyframe(times[i], values[i], inTangent, outTangent);
             }
 
-            clip.SetCurve(path, typeof(Transform), property, new AnimationCurve(keys));
+            return new AnimationCurve(keys);
+        }
+
+        /// <summary>
+        /// Which moments are needed to stay within the tolerance: from each kept one, the
+        /// longest line that passes all it skips (tracked as a narrowing range of slopes).
+        /// </summary>
+        private static int[] Thin(float[] times, float[][] values, float tolerance)
+        {
+            var kept = new List<int> { 0 };
+            var low = new float[values.Length];
+            var high = new float[values.Length];
+            int from = -1;
+
+            for (int i = 1; i < times.Length; i++)
+            {
+                bool broken = from < 0;
+                for (int c = 0; c < values.Length && !broken; c++)
+                {
+                    float slope = (values[c][i] - values[c][from]) / (times[i] - times[from]);
+                    broken = slope < low[c] || slope > high[c];
+                }
+
+                if (broken)
+                {
+                    if (from >= 0)
+                        kept.Add(i - 1);
+                    from = i - 1;
+
+                    for (int c = 0; c < values.Length; c++)
+                    {
+                        low[c] = float.NegativeInfinity;
+                        high[c] = float.PositiveInfinity;
+                    }
+                }
+
+                for (int c = 0; c < values.Length; c++)
+                {
+                    float step = values[c][i] - values[c][from];
+                    float span = times[i] - times[from];
+                    low[c] = Mathf.Max(low[c], (step - tolerance) / span);
+                    high[c] = Mathf.Min(high[c], (step + tolerance) / span);
+                }
+            }
+
+            kept.Add(times.Length - 1);
+            return kept.ToArray();
         }
 
         // ------------------------------------------------- textures & materials
+
+        /// <summary>
+        /// A texture for showing in the window only: the compressed pixels go to the graphics
+        /// card as they are, which is what makes a whole map load in seconds. Its rows run
+        /// from the top, so materials have to use <see cref="FlipTexture"/>.
+        /// </summary>
+        public static Texture2D LoadCompressed(RCEngineFile engine, int textureId, Stream vram, out bool hasAlpha)
+        {
+            hasAlpha = false;
+            if (textureId < 0 || textureId >= engine.textures.Count)
+                return null;
+
+            RCTextureHeader header = engine.textures[textureId];
+            bool bc1 = header.compressionFormat == RCTextureDecoder.FormatBC1;
+            if ((vram == null && header.payloadPath == null) || (!bc1 && header.compressionFormat != RCTextureDecoder.FormatBC3)
+                || header.width < 4 || header.height < 4 || header.width % 4 != 0 || header.height % 4 != 0)
+                return null;
+
+            byte[] payload = RCTextureDecoder.ReadPayload(vram, header);
+            if (payload == null)
+                return null;
+
+            int blockBytes = bc1 ? 8 : 16;
+            int mips = 0;
+            int size = 0;
+            int full = Mathf.FloorToInt(Mathf.Log(Mathf.Max(header.width, header.height), 2f)) + 1;
+
+            while (mips < Mathf.Clamp((int) header.mipMapCount, 1, full))
+            {
+                int next = Mathf.Max(1, ((header.width >> mips) + 3) / 4) * Mathf.Max(1, ((header.height >> mips) + 3) / 4) * blockBytes;
+                if (size + next > payload.Length)
+                    break;
+                size += next;
+                mips++;
+            }
+
+            if (mips == 0)
+                return null;
+
+            hasAlpha = RCTextureDecoder.HasAlpha(payload, header.width / 4 * (header.height / 4), bc1);
+
+            var texture = new Texture2D(header.width, header.height, bc1 ? TextureFormat.DXT1 : TextureFormat.DXT5, mips, false);
+            var pixels = new byte[size];
+            Buffer.BlockCopy(payload, 0, pixels, 0, size);
+            texture.LoadRawTextureData(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        public static void FlipTexture(Material material)
+        {
+            foreach (string property in new[] { "_BaseMap", "_MainTex" })
+            {
+                if (!material.HasProperty(property))
+                    continue;
+                material.SetTextureScale(property, new Vector2(1f, -1f));
+                material.SetTextureOffset(property, new Vector2(0f, 1f));
+            }
+        }
 
         /// <summary>Decodes one level texture into a fresh in-memory Texture2D, or null.</summary>
         public static Texture2D DecodeTexture(RCEngineFile engine, int textureId, Stream vram,
@@ -541,10 +724,12 @@ namespace RatchetImport
         {
             hasAlpha = false;
 
-            if (vram == null || textureId < 0 || textureId >= engine.textures.Count)
+            if (textureId < 0 || textureId >= engine.textures.Count)
                 return null;
 
             RCTextureHeader header = engine.textures[textureId];
+            if (vram == null && header.payloadPath == null)
+                return null;
 
             if (!RCTextureDecoder.IsSupported(header.compressionFormat))
             {
@@ -590,28 +775,20 @@ namespace RatchetImport
             return shader;
         }
 
+        public const string ChromeShaderName = "RatchetImport/Chrome";
+
+        /// <summary>Index of the picture chrome reflects, in the level's own texture table.</summary>
+        public const int ReflectionTextureId = 0;
+
         /// <summary>
-        /// Stand-in for the chrome pass. In game these surfaces are shaded from an
-        /// environment map and carry no UVs, so a plain reflective material is the
-        /// closest honest approximation.
+        /// The chrome pass is a shine laid over the painted surface, which it repeats vertex
+        /// for vertex. It needs its own shader; an ordinary material would hide the paint.
         /// </summary>
-        public static Material CreateChromeMaterial(string name)
+        public static Material CreateChromeMaterial(string name, Texture reflection)
         {
-            var material = new Material(FindShader());
+            var material = new Material(Shader.Find(ChromeShaderName));
             material.name = name;
-
-            if (material.HasProperty("_BaseColor"))
-                material.SetColor("_BaseColor", new Color(0.62f, 0.64f, 0.68f, 1f));
-            if (material.HasProperty("_Color"))
-                material.SetColor("_Color", new Color(0.62f, 0.64f, 0.68f, 1f));
-
-            if (material.HasProperty("_Metallic"))
-                material.SetFloat("_Metallic", 1f);
-            if (material.HasProperty("_Smoothness"))
-                material.SetFloat("_Smoothness", 0.85f);
-            if (material.HasProperty("_Glossiness"))
-                material.SetFloat("_Glossiness", 0.85f);
-
+            material.SetTexture("_MainTex", reflection);
             return material;
         }
 
@@ -620,23 +797,28 @@ namespace RatchetImport
             var material = new Material(FindShader());
             material.name = name;
 
-            if (texture != null)
-            {
-                if (material.HasProperty("_BaseMap"))
-                    material.SetTexture("_BaseMap", texture);
-                if (material.HasProperty("_MainTex"))
-                    material.SetTexture("_MainTex", texture);
-            }
-
             if (material.HasProperty("_Smoothness"))
                 material.SetFloat("_Smoothness", 0.15f);
             if (material.HasProperty("_Glossiness"))
                 material.SetFloat("_Glossiness", 0.15f);
 
-            if (hasAlpha && cutout)
-                EnableAlphaClipping(material);
-
+            SetTexture(material, texture, hasAlpha && cutout);
             return material;
+        }
+
+        /// <summary>Puts a texture on a material and leaves everything else about it alone.</summary>
+        public static void SetTexture(Material material, Texture texture, bool clip)
+        {
+            if (texture == null)
+                return;
+
+            if (material.HasProperty("_BaseMap"))
+                material.SetTexture("_BaseMap", texture);
+            if (material.HasProperty("_MainTex"))
+                material.SetTexture("_MainTex", texture);
+
+            if (clip)
+                EnableAlphaClipping(material);
         }
 
         public static void EnableAlphaClipping(Material material)

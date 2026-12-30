@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Splines;
-using Unity.Mathematics;
 
 public class SmoothDropshipSpline : MonoBehaviour
 {
@@ -33,7 +32,7 @@ public class SmoothDropshipSpline : MonoBehaviour
     public float brakeSettleSpeed = 3f;
 
     [Header("Spawn Settings")]
-    public GameObject[] enemyPrefabs;
+    public GameObject[] enemyPrefabs = new GameObject[0];
     public Transform spawnPoint; // Var under skeppet fienderna ramlar ut
     public float timeBetweenEnemies = 0.4f;
     public float enemyLaunchForce = 14f;
@@ -49,21 +48,26 @@ public class SmoothDropshipSpline : MonoBehaviour
     private ShipState currentState = ShipState.Incoming;
 
     private Animator anim;
+    private DropshipReaction reaction;
     private float currentSpeed;
     private float currentDistanceAlongSpline = 0f;
     private float totalSplineLength = 1f;
+    private Spline route;
 
-    // Broms-variabler
-    private Vector3 brakeStartPos;
-    private Vector3 overshootTarget;
-    private float brakeTimer = 0f;
+    private DropshipBrake brake;
+    private float brakeStartDistance;
+    private float exitTime;
 
     private Collider[] shipColliders;
+    private DropshipRoute place; // Bara när skeppet flyger till en plats med egen stoppunkt
 
     void Start()
     {
         anim = GetComponentInChildren<Animator>();
         currentSpeed = entrySpeed;
+
+        reaction = DropshipReaction.Attach(gameObject);
+        reaction.maxBank = bankingAmount;
         shipColliders = GetComponentsInChildren<Collider>();
 
         if (splinePath != null)
@@ -78,7 +82,19 @@ public class SmoothDropshipSpline : MonoBehaviour
     public void InitSpline(SplineContainer path)
     {
         splinePath = path;
-        totalSplineLength = splinePath.CalculateLength();
+
+        // En SplineContainer kan ha flera banor, och en av dem kan vara en ensam punkt. Flyg den längsta
+        route = null;
+        foreach (Spline spline in splinePath.Splines)
+        {
+            if (route == null || spline.GetLength() > route.GetLength()) route = spline;
+        }
+        if (route == null)
+        {
+            splinePath = null;
+            return;
+        }
+        totalSplineLength = Mathf.Max(route.GetLength(), 0.01f);
         currentDistanceAlongSpline = 0f;
 
         // Stäng av fysik/gravitation om skeppet har Rigidbody
@@ -98,6 +114,51 @@ public class SmoothDropshipSpline : MonoBehaviour
             transform.rotation = Quaternion.LookRotation(startTangent);
         }
     }
+
+    /// <summary>Flyg till en plats: stanna vid dess stoppunkt med nosen åt platsens håll.</summary>
+    public void InitRoute(DropshipRoute route)
+    {
+        dropPointTime = route.StopTime;
+        InitSpline(route.Path);
+        place = route;
+        // Farten och väntetiderna ställs in på platsen
+        entrySpeed = currentSpeed = route.ArrivalSpeed;
+        maxExitSpeed = route.LeaveSpeed;
+        accelerationRate = route.LeaveAcceleration;
+        timeBetweenEnemies = route.TimeBetweenEnemies;
+    }
+
+    // Så långt flyger skeppet vidare rakt fram efter ut-banan, så att det inte försvinner mitt framför en
+    const float FlyOn = 60f;
+    Vector3 legOffset;    // glappet mellan där skeppet står och där ut-banan börjar
+    bool leavingStraight; // platsen har ingen ut-bana
+
+    void StartDeparture()
+    {
+        if (place == null || !place.Separate) return;
+        if (place.Departure == null || place.Departure.Spline == null || place.Departure.Spline.Count < 2)
+        {
+            leavingStraight = true;
+            legOffset = transform.position;
+            currentDistanceAlongSpline = 0f;
+            return;
+        }
+
+        splinePath = place.Departure;
+        route = splinePath.Spline;
+        totalSplineLength = Mathf.Max(route.GetLength(), 0.01f);
+        currentDistanceAlongSpline = 0f;
+        dropPointTime = 0f;
+        legOffset = transform.position - GetSplineWorldPosition(0f);
+    }
+
+    void LeaveStraight()
+    {
+        Vector3 way = (Quaternion.Euler(0f, place.Yaw, 0f) * Vector3.forward + Vector3.up * 0.35f).normalized;
+        transform.position = legOffset + way * currentDistanceAlongSpline;
+        DropshipReaction.Turn(transform, Quaternion.LookRotation(new Vector3(way.x, 0f, way.z)) * Quaternion.Euler(-12f, 0f, 0f), turnSpeed);
+    }
+
     void Update()
     {
         if (splinePath == null) return;
@@ -105,7 +166,7 @@ public class SmoothDropshipSpline : MonoBehaviour
         switch (currentState)
         {
             case ShipState.Incoming:
-                MoveAlongSpline();
+                FlyIn();
                 break;
 
             case ShipState.Braking:
@@ -113,138 +174,100 @@ public class SmoothDropshipSpline : MonoBehaviour
                 break;
 
             case ShipState.Dropping:
-                ApplyHoverEffect();
+                // Själva svävandet sköts av DropshipReaction
+                FollowSpline();
                 break;
 
             case ShipState.Exiting:
-                MoveAlongSplineExit();
+                FlyOut();
                 break;
         }
     }
 
-    void MoveAlongSpline()
+    void FlyIn()
     {
-        // Öka avståndet längs splinen
         currentDistanceAlongSpline += currentSpeed * Time.deltaTime;
-        float currentT = Mathf.Clamp01(currentDistanceAlongSpline / totalSplineLength);
 
-        // Hämta position och framåt-vektor från Splinen i World Space
-        Vector3 targetPos = GetSplineWorldPosition(currentT);
-        Vector3 forwardDir = GetSplineWorldTangent(currentT);
-
-        transform.position = targetPos;
-        ApplySplineRotation(forwardDir);
-
-        // När vi når drop-punkten (t.ex. vid 50% av banan) -> Bromsa in!
-        if (currentT >= dropPointTime)
+        // Börja bromsa i god tid, så att skeppet stannar mjukt vid drop-punkten
+        float distanceLeft = dropPointTime * totalSplineLength - currentDistanceAlongSpline;
+        if (distanceLeft <= (place != null ? place.BrakeDistance : DropshipBrake.Distance(currentSpeed)))
         {
-            SetupBrakeOvershoot();
+            currentState = ShipState.Braking;
+            brakeStartDistance = currentDistanceAlongSpline;
+            brake = DropshipBrake.Begin(currentSpeed, distanceLeft, brakeOvershootAmount, brakeSettleSpeed);
         }
-    }
 
-    void MoveAlongSplineExit()
-    {
-        // Rocket Boost! Accelerera snabbt längs sista delen av splinen
-        currentSpeed = Mathf.MoveTowards(currentSpeed, maxExitSpeed, accelerationRate * Time.deltaTime);
-        SetThrustersEmission(2.5f);
-
-        currentDistanceAlongSpline += currentSpeed * Time.deltaTime;
-        float currentT = Mathf.Clamp01(currentDistanceAlongSpline / totalSplineLength);
-
-        Vector3 targetPos = GetSplineWorldPosition(currentT);
-        Vector3 forwardDir = GetSplineWorldTangent(currentT);
-
-        transform.position = targetPos;
-        ApplySplineRotation(forwardDir);
-
-        // När skeppet nått slutet på splinen -> Försvinn
-        if (currentT >= 0.99f)
-        {
-            currentState = ShipState.Finished;
-            Destroy(gameObject);
-        }
-    }
-
-    void ApplySplineRotation(Vector3 forwardDir)
-    {
-        if (forwardDir != Vector3.zero)
-        {
-            Quaternion targetRot = Quaternion.LookRotation(forwardDir);
-
-            // Beräkna svängningsvinkel för banking (lutning i kurvor)
-            float angleDiff = Vector3.SignedAngle(transform.forward, forwardDir, Vector3.up);
-            float targetBank = Mathf.Clamp(angleDiff * 2.5f, -bankingAmount, bankingAmount);
-            targetRot *= Quaternion.Euler(0, 0, -targetBank);
-
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * turnSpeed);
-        }
-    }
-
-    void SetupBrakeOvershoot()
-    {
-        currentState = ShipState.Braking;
-        brakeTimer = 0f;
-        brakeStartPos = transform.position;
-
-        // Beräkna vart skeppet glider förbi utifrån tangenten vid landningspunkten
-        Vector3 dropPos = GetSplineWorldPosition(dropPointTime);
-        Vector3 tangent = GetSplineWorldTangent(dropPointTime);
-
-        overshootTarget = dropPos + (tangent * brakeOvershootAmount);
+        FollowSpline();
     }
 
     void HandleBraking()
     {
-        brakeTimer += Time.deltaTime * brakeSettleSpeed;
-        Vector3 dropPos = GetSplineWorldPosition(dropPointTime);
+        currentDistanceAlongSpline = brakeStartDistance + brake.Step(Time.deltaTime);
+        FollowSpline();
 
-        if (brakeTimer < 1f)
-        {
-            // Glid framåt mot overshootTarget med en mjuk sinus-kurva
-            float t = Mathf.Sin(brakeTimer * Mathf.PI * 0.5f);
-            transform.position = Vector3.Lerp(brakeStartPos, overshootTarget, t);
-        }
-        else
-        {
-            // Fjädra tillbaka till den exakta landningspunkten på splinen
-            float t = brakeTimer - 1f;
-            transform.position = Vector3.Lerp(overshootTarget, dropPos, t);
+        if (brake.Done) StartCoroutine(DropSequence());
+    }
 
-            if (brakeTimer >= 2f)
-            {
-                transform.position = dropPos;
-                StartCoroutine(DropSequence());
-            }
-        }
+    void FlyOut()
+    {
+        // Rocket Boost! Gasar mjukt från stillastående och accelererar sedan längs sista delen av splinen
+        exitTime += Time.deltaTime;
+        float throttle = Mathf.Lerp(0.3f, 1f, exitTime / 0.6f);
+        currentSpeed = Mathf.MoveTowards(currentSpeed, maxExitSpeed, accelerationRate * throttle * Time.deltaTime);
+        currentDistanceAlongSpline += currentSpeed * Time.deltaTime;
+        if (leavingStraight) LeaveStraight();
+        else FollowSpline();
 
-        // Rikta in skeppet efter splinens framåt-vektor
-        Vector3 tangent = GetSplineWorldTangent(dropPointTime);
-        if (tangent != Vector3.zero)
+        // När skeppet nått slutet på splinen -> Försvinn
+        float end = leavingStraight ? 200f : place != null ? totalSplineLength + FlyOn : totalSplineLength * 0.99f;
+        if (currentDistanceAlongSpline >= end)
         {
-            Quaternion targetRot = Quaternion.LookRotation(tangent);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * turnSpeed);
+            currentState = ShipState.Finished;
+            if (TryGetComponent(out EnemiesHealth health)) health.Escaped = true;
+            Destroy(gameObject);
         }
     }
 
-    void ApplyHoverEffect()
+    void FollowSpline()
     {
-        Vector3 dropPos = GetSplineWorldPosition(dropPointTime);
+        float past = currentDistanceAlongSpline - dropPointTime * totalSplineLength;
+        if (place != null && currentState != ShipState.Incoming && currentState != ShipState.Exiting)
+        {
+            // Glider det för långt fortsätter det rakt fram, inte in på vägen därifrån
+            Vector3 stop = GetSplineWorldPosition(dropPointTime);
+            Vector3 along = GetSplineWorldTangent(Mathf.Max(dropPointTime - 0.5f / totalSplineLength, 0f));
+            transform.position = past > 0f ? stop + along * past : GetSplineWorldPosition(CurrentT);
+            DropshipReaction.Turn(transform, Quaternion.Euler(0f, place.Yaw, 0f), turnSpeed);
+            return;
+        }
+        transform.position = GetSplineWorldPosition(CurrentT);
+        if (currentState == ShipState.Exiting && place != null)
+        {
+            // Mjukt från stoppet in på ut-banan, och rakt fram när den är slut
+            transform.position += legOffset * Mathf.SmoothStep(1f, 0f, currentDistanceAlongSpline / 15f);
+            float over = currentDistanceAlongSpline - totalSplineLength;
+            if (over > 0f)
+            {
+                Vector3 onward = GetSplineWorldTangent(0.999f);
+                onward.y = Mathf.Max(onward.y, 0.1f); // aldrig ner i marken
+                transform.position += onward.normalized * over;
+            }
+        }
+        TurnAlongSpline();
+    }
 
-        // Nervöst och intensivt R&C3-hovrande
-        float hover = Mathf.Sin(Time.time * 4.5f) * 0.35f;
-        transform.position = dropPos + new Vector3(0, hover, 0);
+    float CurrentT => Mathf.Clamp01(currentDistanceAlongSpline / totalSplineLength);
 
-        float roll = Mathf.Sin(Time.time * 3.5f) * 5f;
-        float pitch = Mathf.Cos(Time.time * 3.0f) * 2.5f;
+    void TurnAlongSpline()
+    {
+        Vector3 direction = GetSplineWorldTangent(Mathf.Min(CurrentT, 0.999f));
+        Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+        if (flat.sqrMagnitude < 0.0001f) return;
 
-        Vector3 tangent = GetSplineWorldTangent(dropPointTime);
-        Quaternion baseRot = tangent != Vector3.zero ? Quaternion.LookRotation(tangent) : transform.rotation;
-
-        transform.rotation = Quaternion.Slerp(
-            transform.rotation,
-            baseRot * Quaternion.Euler(pitch, 0, roll),
-            Time.deltaTime * 6f
-        );
+        // Nosen följer banan, men skeppet ställer sig aldrig på högkant
+        float climb = Mathf.Atan2(direction.y, flat.magnitude) * Mathf.Rad2Deg;
+        Quaternion rotation = Quaternion.LookRotation(flat) * Quaternion.Euler(-Mathf.Clamp(climb, -20f, 20f), 0f, 0f);
+        DropshipReaction.Turn(transform, rotation, turnSpeed);
     }
 
     IEnumerator DropSequence()
@@ -253,21 +276,27 @@ public class SmoothDropshipSpline : MonoBehaviour
         SetThrustersEmission(0.3f); // Minska motor-eld under hovring
 
         if (anim) anim.SetBool("Open", true);
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSeconds(place != null ? Mathf.Max(place.WaitBeforeDrop, 0.3f) : 0.8f);
 
+        int number = 0;
         foreach (GameObject prefab in enemyPrefabs)
         {
             if (prefab != null)
             {
-                GameObject enemy = Instantiate(prefab, spawnPoint.position, spawnPoint.rotation);
-                StartCoroutine(ScaleAndLaunchEnemy(enemy));
+                Vector3 position = spawnPoint != null ? spawnPoint.position : transform.TransformPoint(0f, 1.642f, -3.248f);
+                Quaternion rotation = spawnPoint != null ? spawnPoint.rotation : transform.rotation * Quaternion.Euler(0f, 180f, 0f);
+                GameObject enemy = Instantiate(prefab, position, rotation);
+                DropshipPassenger.Launch(enemy, transform, shipColliders, enemyLaunchForce, startScaleFactor, scaleUpDuration,
+                    place != null ? place.Landing(position, number++) : null);
+                reaction.Nudge(Vector3.up * 1.2f, 25f); // Skeppet gungar till när tyngden försvinner
                 yield return new WaitForSeconds(timeBetweenEnemies);
             }
         }
 
-        yield return new WaitForSeconds(0.4f);
+        float after = place != null ? place.WaitAfterDrop : 1.2f;
+        yield return new WaitForSeconds(after / 3f);
         if (anim) anim.SetBool("Open", false);
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSeconds(after * 2f / 3f);
 
         StartExitSequence();
     }
@@ -275,58 +304,10 @@ public class SmoothDropshipSpline : MonoBehaviour
     void StartExitSequence()
     {
         currentState = ShipState.Exiting;
-        currentSpeed += 15f; // Ge en kick i starten när skeppet drar iväg!
-    }
-
-    IEnumerator ScaleAndLaunchEnemy(GameObject enemy)
-    {
-        if (enemy == null) yield break;
-
-        Vector3 originalScale = enemy.transform.localScale;
-        enemy.transform.localScale = originalScale * startScaleFactor;
-
-        Rigidbody enemyRb = enemy.GetComponent<Rigidbody>();
-        Collider enemyCollider = enemy.GetComponent<Collider>();
-
-        if (enemyCollider != null)
-        {
-            enemyCollider.enabled = false;
-            if (shipColliders != null)
-            {
-                foreach (Collider shipCol in shipColliders)
-                {
-                    if (shipCol != null) Physics.IgnoreCollision(enemyCollider, shipCol, true);
-                }
-            }
-        }
-
-        if (enemyRb != null)
-        {
-#if UNITY_2023_1_OR_NEWER
-            enemyRb.linearVelocity = Vector3.zero;
-#else
-            enemyRb.velocity = Vector3.zero;
-#endif
-            Vector3 pushDir = (transform.forward * 1.9f + Vector3.down * 0.1f).normalized;
-            enemyRb.AddForce(pushDir * enemyLaunchForce, ForceMode.Impulse);
-        }
-
-        float timer = 0f;
-        while (timer < scaleUpDuration)
-        {
-            if (enemy == null) yield break;
-
-            timer += Time.deltaTime;
-            float progress = timer / scaleUpDuration;
-            enemy.transform.localScale = Vector3.Lerp(originalScale * startScaleFactor, originalScale, progress);
-            yield return null;
-        }
-
-        if (enemy != null)
-        {
-            enemy.transform.localScale = originalScale;
-            if (enemyCollider != null) enemyCollider.enabled = true;
-        }
+        currentSpeed = 0f;
+        exitTime = 0f;
+        StartDeparture();
+        SetThrustersEmission(2.5f);
     }
 
     void SetThrustersEmission(float multiplier)
@@ -346,14 +327,11 @@ public class SmoothDropshipSpline : MonoBehaviour
     // --- Hjälpfunktioner för Unity Splines i World Space ---
     private Vector3 GetSplineWorldPosition(float t)
     {
-        float3 localPos = splinePath.EvaluatePosition(t);
-        return splinePath.transform.TransformPoint(localPos);
+        return splinePath.transform.TransformPoint((Vector3)SplineUtility.EvaluatePosition(route, t));
     }
 
     private Vector3 GetSplineWorldTangent(float t)
     {
-        float3 localTangent = splinePath.EvaluateTangent(t);
-        Vector3 worldTangent = splinePath.transform.TransformDirection(localTangent);
-        return worldTangent.normalized;
+        return splinePath.transform.TransformDirection((Vector3)SplineUtility.EvaluateTangent(route, t)).normalized;
     }
 }

@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 
 public class WeaponsUI : MonoBehaviour
@@ -19,7 +18,6 @@ public class WeaponsUI : MonoBehaviour
     public int ammoBonusOnLevelUp = 80;
     public string[] upgradeInfoLevel;
 
-    private int textlvl;
     private WeaponAmmos weaponAmmos;
 
     private void Awake()
@@ -36,7 +34,23 @@ public class WeaponsUI : MonoBehaviour
 
         // Ladda sparad progresstext och level
         level = PlayerPrefs.GetInt($"WeaponLevel_{weaponID}", 1);
-        textlvl = PlayerPrefs.GetInt($"Textlv_{weaponID}", 0);
+
+        // De högre nivåernas större magasin gäller även nästa gång spelet startas
+        if (weaponAmmos != null && level > 1)
+        {
+            weaponAmmos.MaxAmmo += maxAmmoPerLevel * (level - 1);
+            weaponAmmos.Ammo = weaponAmmos.MaxAmmo;
+        }
+    }
+
+    private int shownLevel;
+
+    private void Update()
+    {
+        // Nivån kan ändras av XP, av sparfilen eller i Inspector. Vapnet får de delar nivån har i spelet
+        if (shownLevel == level) return;
+        shownLevel = level;
+        WeaponLevels.Show(gameObject, level);
     }
 
     private void OnEnable()
@@ -55,7 +69,8 @@ public class WeaponsUI : MonoBehaviour
     {
         if (level >= maxLevel) return;
 
-        currentXP += amount;
+        // Fienderna ger en del av en nivå: 0.5 är en halv nivå, 0.03 en trettiondel
+        currentXP += amount * xpRequiredForNextLevel;
 
         // Uppdatera Level-slidern i UI om den finns
         if (LevelWeapon.levelWeapon_ != null && LevelWeapon.levelWeapon_.Level_Slider != null)
@@ -94,26 +109,48 @@ public class WeaponsUI : MonoBehaviour
         PlayerPrefs.SetInt($"WeaponLevel_{weaponID}", level);
         PlayerPrefs.Save();
 
-        // Visa uppgraderingsnotifikation
-        StartCoroutine(ShowUpgradeInfoRoutine());
+        // Uppgraderingsscenen, ljuset runt Ratchet och texten. Körs i HUD:en så att den inte avbryts om vapnet byts
+        if (LevelWeapon.levelWeapon_ != null) LevelWeapon.levelWeapon_.ShowLevelUp(this, UpgradeText());
     }
 
-    private IEnumerator ShowUpgradeInfoRoutine()
+    /// <summary>Sista nivåns namn i spelet.</summary>
+    private static readonly string[,] FinalNames =
     {
-        yield return new WaitForSeconds(3f);
+        { "Shock Blaster", "Shock Cannon" }, { "Nitro Launcher", "Nitro Eruptor" }, { "N60 Storm", "N90 Hurricane" }, { "Infector", "Infecto Bomb" },
+        { "Plasma Whip", "Quantum Whip" }, { "Suck Cannon", "Vortex Cannon" }, { "Spitting Hydra", "Tempest" }, { "Agents of Doom", "Agents of Dread" },
+        { "Annihilator", "Decimator" }, { "Flux Rifle", "Splitter Rifle" }, { "Rift Inducer", "Rift Ripper" }, { "Holoshield Glove", "Ultrashield Glove" },
+        { "Disk Blade Gun", "Multi Disk Gun" }, { "Qwack-O-Ray", "Qwack-O-Blitzer" },
+        { "Bouncer", "Heavy Bouncer" }, { "Miniturret Glove", "Megaturret Glove" }
+    };
 
-        if (UpgradeInfo.UpgradeInfo_ != null)
+    /// <summary>Objektens namn och vad vapnen heter i spelet.</summary>
+    private static readonly string[,] GameNames =
+    {
+        { "soutgun", "Shock Blaster" }, { "Granade_shooter", "Nitro Launcher" }, { "Shooter", "N60 Storm" }, { "InfectorObj", "Infector" },
+        { "Gun_Ball", "Bouncer" }, { "TorretsHand", "Miniturret Glove" }
+    };
+
+    private string GameName()
+    {
+        for (int i = 0; i < GameNames.GetLength(0); i++)
+            if (weaponName == GameNames[i, 0]) return GameNames[i, 1];
+        return weaponName.Replace('_', ' ');
+    }
+
+    private string UpgradeText()
+    {
+        const string Start = "You upgraded to the ";
+        int line = level - 2;
+        string text = upgradeInfoLevel != null && line >= 0 && line < upgradeInfoLevel.Length && !string.IsNullOrEmpty(upgradeInfoLevel[line])
+            ? upgradeInfoLevel[line].Trim()
+            : Start + GameName();
+
+        if (level >= maxLevel)
         {
-            UpgradeInfo.UpgradeInfo_.UpgradeObj.SetActive(true);
-
-            if (upgradeInfoLevel != null && textlvl < upgradeInfoLevel.Length)
-            {
-                UpgradeInfo.UpgradeInfo_.UpgradeText.text = $"{upgradeInfoLevel[textlvl]} V{level} !";
-            }
-
-            textlvl++;
-            PlayerPrefs.SetInt($"Textlv_{weaponID}", textlvl);
-            PlayerPrefs.Save();
+            for (int i = 0; i < FinalNames.GetLength(0); i++)
+                if (text.EndsWith(FinalNames[i, 0], System.StringComparison.OrdinalIgnoreCase)) return $"You got the {FinalNames[i, 1]} Upgrade!";
         }
+
+        return $"{text} V{level}!";
     }
 }

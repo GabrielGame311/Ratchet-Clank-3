@@ -26,7 +26,7 @@ public class YellowTransfer : MonoBehaviour
         {
 
              
-            if(Input.GetKeyDown(KeyCode.E))
+            if(GameInput.InteractDown())
             {
                 StartTransport();
                 IsTrigger = false;

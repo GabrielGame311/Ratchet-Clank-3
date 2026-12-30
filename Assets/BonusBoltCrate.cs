@@ -9,6 +9,7 @@ public class BonusBoltCrate : MonoBehaviour
 
 
     public GameObject Effect;
+    public AudioClip breakSound;
 
     int box = 1;
 
@@ -29,6 +30,9 @@ public class BonusBoltCrate : MonoBehaviour
 
     private void OnDestroy()
     {
+        // Körs även när scenen stängs, då ska inget nytt skapas
+        if (!gameObject.scene.isLoaded) return;
+        if (breakSound != null) AudioSource.PlayClipAtPoint(breakSound, transform.position);
         GameObject pl = Instantiate(Effect, transform.position, transform.rotation);
         Destroy(pl, 3);
         Bolts boltsScript = GameObject.FindObjectOfType<Bolts>();
@@ -38,7 +42,7 @@ public class BonusBoltCrate : MonoBehaviour
             // Dubbla multiplikatorn (1 -> 2 -> 4 -> 8...)
             boltsScript.scoreMultiplier *= 2;
 
-            // Valfritt: Om du vill beh�lla din gamla bool ocks�
+            // Valfritt: Om du vill behålla din gamla bool också
             boltsScript.IsBonus = true;
         }
 

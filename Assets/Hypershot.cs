@@ -55,8 +55,8 @@ public class Hypershot : MonoBehaviour
 
     private void Update()
     {
-        // 1. Släpp Mouse0 -> Koppla loss direkt och flyg vidare
-        if (Input.GetMouseButtonUp(0))
+        // 1. Släpp Mouse0 eller cirkel -> Koppla loss direkt och flyg vidare
+        if (GameInput.ShootUp)
         {
             if (isSwinging)
             {
@@ -65,8 +65,8 @@ public class Hypershot : MonoBehaviour
             return;
         }
 
-        // 2. Tryck Mouse0 -> Försök svinga
-        if (Input.GetMouseButtonDown(0) && !isSwinging)
+        // 2. Tryck Mouse0 eller cirkel -> Försök svinga
+        if (GameInput.ShootDown && !isSwinging)
         {
             TrySwing();
         }
@@ -139,8 +139,9 @@ public class Hypershot : MonoBehaviour
         swingVelocity += Vector3.up * gravity * Time.deltaTime;
 
         // 3. Spelarstyrning
-        float inputX = Input.GetAxis("Horizontal") * swingControl;
-        float inputZ = Input.GetAxis("Vertical") * swingControl;
+        Vector2 input = GameInput.SmoothMove * swingControl;
+        float inputX = input.x;
+        float inputZ = input.y;
         Vector3 controlForce = (transform.right * inputX + transform.forward * inputZ) * Time.deltaTime;
         swingVelocity += controlForce;
 

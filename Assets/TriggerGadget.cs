@@ -20,7 +20,7 @@ public class TriggerGadget : MonoBehaviour
         if(isTrigger)
         {
 
-            if(Input.GetKeyDown(KeyCode.E))
+            if(GameInput.InteractDown())
             {
                 spawnPoint.instance.SpawnPlayer(SpawMission);
             }

@@ -7,14 +7,18 @@ using UnityEngine;
 namespace RatchetImport
 {
     /// <summary>
-    /// Browses the moby table of a level's engine.ps3, previews the models with their
-    /// animations, and imports the selected ones into the project.
+    /// Browses the models of an extracted level (mobies, ties, shrubs, weapons, armors,
+    /// ships and cutscene models), previews them with their animations, imports the
+    /// selected ones as prefabs, rebuilds whole levels as Unity scenes, and shows the maps
+    /// with their cutscenes, which can be exported too.
     /// </summary>
     public sealed class RCMobyImporterWindow : EditorWindow
     {
         private const string EnginePathKey = "RatchetImport.EnginePath";
         private const string OutputFolderKey = "RatchetImport.OutputFolder";
         private const string ImportScaleKey = "RatchetImport.ImportScale";
+        private const string GameFolderKey = "RatchetImport.GameFolder";
+        private const string PlayerSceneKey = "RatchetImport.PlayerScene";
 
         private const float ThumbnailSize = 40f;
         private const float PlainRowHeight = 20f;
@@ -23,6 +27,7 @@ namespace RatchetImport
         private sealed class MobyRow
         {
             public RCMobyEntry entry;
+            public string label;
             public int vertexCount;
             public int triangleCount;
             public int chromeTriangleCount;
@@ -35,7 +40,11 @@ namespace RatchetImport
         private string enginePath = "";
         private RCEngineFile engine;
         private FileStream vram;
-        private readonly List<MobyRow> rows = new List<MobyRow>();
+
+        /// <summary>The rows of the category on screen; <see cref="categories"/> keeps the others.</summary>
+        private List<MobyRow> rows = new List<MobyRow>();
+        private readonly Dictionary<RCModelKind, List<MobyRow>> categories = new Dictionary<RCModelKind, List<MobyRow>>();
+        private RCModelKind category = RCModelKind.Moby;
         private readonly List<MobyRow> filtered = new List<MobyRow>();
 
         private readonly RCImportSettings settings = new RCImportSettings();
@@ -49,9 +58,39 @@ namespace RatchetImport
         private string status = "";
         private MessageType statusType = MessageType.Info;
 
-        private static readonly string[] TabNames = { "Mobies", "Textures" };
+        // In the order of RCModelKind.
+        private static readonly string[] CategoryNames = { "Mobies", "Ties", "Shrubs", "Weapons", "Armor", "Ships", "Cutscene" };
+
+        private static readonly string[] TabNames = { "Models", "Textures", "Level scene", "Map and cutscenes", "UI", "Sounds" };
         private int tab;
         private readonly RCTextureBrowser textureBrowser = new RCTextureBrowser();
+        private readonly RCMapPage mapPage = new RCMapPage();
+        private readonly RCUiPage uiPage = new RCUiPage();
+        private readonly RCSoundPage soundPage = new RCSoundPage();
+
+        // Picking a level
+        private string gameFolder = "";
+        private readonly List<string> levelEngines = new List<string>();
+        private string[] levelNames = new string[0];
+
+        private readonly RCSceneOptions sceneOptions = new RCSceneOptions();
+
+        /// <summary>
+        /// The scene or scene template that has the project's player and canvas. Kept as an id,
+        /// because Unity lets go of the asset itself when another scene is opened.
+        /// </summary>
+        private string playerSourceGuid;
+
+        private UnityEngine.Object PlayerSource
+        {
+            get
+            {
+                string path = AssetDatabase.GUIDToAssetPath(playerSourceGuid ?? "");
+                return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadMainAssetAtPath(path);
+            }
+        }
+        private bool placeInScene;
+        private int shipPaint;
 
         // Previewing
         private MobyRow previewRow;
@@ -63,7 +102,7 @@ namespace RatchetImport
 
         // Shared across every preview and thumbnail built from the loaded level.
         private readonly RCPreviewCache previewCache = new RCPreviewCache();
-        private readonly Dictionary<short, Texture2D> thumbnails = new Dictionary<short, Texture2D>();
+        private readonly Dictionary<RCMobyEntry, Texture2D> thumbnails = new Dictionary<RCMobyEntry, Texture2D>();
         private readonly List<MobyRow> thumbnailQueue = new List<MobyRow>();
 
         [MenuItem("Tools/Ratchet & Clank 3/Moby Importer")]
@@ -80,6 +119,28 @@ namespace RatchetImport
             settings.outputFolder = EditorPrefs.GetString(OutputFolderKey, settings.outputFolder);
             settings.importScale = EditorPrefs.GetFloat(ImportScaleKey, settings.importScale);
             lastUpdate = EditorApplication.timeSinceStartup;
+
+            gameFolder = EditorPrefs.GetString(GameFolderKey, "");
+            if (string.IsNullOrEmpty(gameFolder) && File.Exists(enginePath))
+                gameFolder = Path.GetDirectoryName(Path.GetDirectoryName(enginePath)) ?? "";
+
+            FindLevels();
+
+            mapPage.repaint = Repaint;
+            mapPage.drawSettings = DrawSettings;
+            mapPage.levelEngines = () => levelEngines;
+            mapPage.levelTitle = LevelTitle;
+            mapPage.openLevel = path =>
+            {
+                enginePath = path;
+                LoadEngine();
+            };
+        }
+
+        private string LevelTitle(string path)
+        {
+            int index = levelEngines.IndexOf(path);
+            return index >= 0 ? levelNames[index] : Path.GetFileName(Path.GetDirectoryName(path));
         }
 
         private void OnDisable()
@@ -92,6 +153,9 @@ namespace RatchetImport
             double now = EditorApplication.timeSinceStartup;
             float delta = (float) (now - lastUpdate);
             lastUpdate = now;
+
+            mapPage.Update(engine != null && tab == 3);
+            soundPage.Update(Repaint);
 
             if (preview != null && preview.playing && preview.animationSlot >= 0 && preview.CurrentLength > 0f)
             {
@@ -111,8 +175,10 @@ namespace RatchetImport
 
             if (engine == null)
             {
-                EditorGUILayout.HelpBox(
-                    "Pick the engine.ps3 of an extracted level folder. vram.ps3 must sit next to it for textures to load.",
+                EditorGUILayout.HelpBox(levelNames.Length > 0
+                    ? "Pick a level above."
+                    : "Pick the folder with the extracted game: the one that holds level0, level1 and so on, next to global. "
+                      + "\"Open file\" opens a single engine.ps3 instead; vram.ps3 must sit next to it for textures to load.",
                     MessageType.Info);
                 DrawStatus();
                 return;
@@ -130,6 +196,45 @@ namespace RatchetImport
 
                 return;
             }
+
+            if (tab == 2)
+            {
+                DrawScenePage();
+                return;
+            }
+
+            if (tab == 3)
+            {
+                mapPage.Draw(engine, vram, settings, sceneOptions, previewCache, placeInScene);
+
+                if (!string.IsNullOrEmpty(mapPage.status))
+                    EditorGUILayout.HelpBox(mapPage.status, mapPage.statusType);
+
+                return;
+            }
+
+            if (tab == 4)
+            {
+                uiPage.Draw(engine, vram, settings, Repaint);
+                DrawSettings();
+
+                if (!string.IsNullOrEmpty(uiPage.Status))
+                    EditorGUILayout.HelpBox(uiPage.Status, uiPage.StatusType);
+
+                return;
+            }
+
+            if (tab == 5)
+            {
+                soundPage.Draw(engine, settings);
+
+                if (!string.IsNullOrEmpty(soundPage.status))
+                    EditorGUILayout.HelpBox(soundPage.status, soundPage.statusType);
+
+                return;
+            }
+
+            DrawCategories();
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -163,33 +268,438 @@ namespace RatchetImport
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("engine.ps3", GUILayout.Width(70f));
-                enginePath = EditorGUILayout.TextField(enginePath);
+                EditorGUILayout.LabelField("Game folder", GUILayout.Width(76f));
+
+                string typed = EditorGUILayout.DelayedTextField(gameFolder);
+                if (typed != gameFolder)
+                    SetGameFolder(typed);
 
                 if (GUILayout.Button("Browse", GUILayout.Width(64f)))
                 {
-                    string picked = EditorUtility.OpenFilePanel("Select engine.ps3", GuessStartFolder(), "ps3");
+                    string picked = EditorUtility.OpenFolderPanel("Folder with level0, level1, ... and global",
+                        Directory.Exists(gameFolder) ? gameFolder : GuessStartFolder(), "");
                     if (!string.IsNullOrEmpty(picked))
+                        SetGameFolder(picked);
+                }
+
+                int current = levelEngines.IndexOf(enginePath);
+                using (new EditorGUI.DisabledScope(levelNames.Length == 0))
+                {
+                    int chosen = EditorGUILayout.Popup(engine == null ? -1 : current, levelNames, GUILayout.Width(190f));
+                    if (chosen >= 0 && (chosen != current || engine == null))
                     {
-                        enginePath = picked;
-                        GUI.FocusControl(null);
+                        enginePath = levelEngines[chosen];
                         LoadEngine();
                     }
                 }
 
-                using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(enginePath)))
+                using (new EditorGUI.DisabledScope(engine == null))
                 {
-                    if (GUILayout.Button("Load", GUILayout.Width(52f)))
+                    if (GUILayout.Button(new GUIContent("Reload", "Read the files again, for instance after saving the level in Replanetizer."),
+                            GUILayout.Width(56f)))
                         LoadEngine();
+                }
+
+                if (GUILayout.Button("Open file", GUILayout.Width(68f)))
+                {
+                    string picked = EditorUtility.OpenFilePanel("Select engine.ps3", GuessStartFolder(), "ps3");
+                    if (!string.IsNullOrEmpty(picked))
+                    {
+                        enginePath = Path.GetFullPath(picked);
+                        GUI.FocusControl(null);
+                        LoadEngine();
+                    }
                 }
             }
 
             if (engine != null)
             {
                 string vramState = (vram != null) ? "vram.ps3 loaded" : "vram.ps3 MISSING - no textures";
-                EditorGUILayout.LabelField(string.Format("{0}   |   {1} mobies   |   {2} textures   |   {3}",
-                    engine.game, rows.Count, engine.textures.Count, vramState), EditorStyles.miniLabel);
+                EditorGUILayout.LabelField(string.Format("{0}   |   {1} {2}   |   {3} textures   |   {4}",
+                    engine.game, rows.Count, CategoryNames[(int) category].ToLowerInvariant(), engine.textures.Count, vramState), EditorStyles.miniLabel);
             }
+        }
+
+        private void SetGameFolder(string folder)
+        {
+            gameFolder = folder;
+            GUI.FocusControl(null);
+            FindLevels();
+            EditorPrefs.SetString(GameFolderKey, gameFolder);
+
+            status = levelNames.Length > 0 ? "" : "No level folders with an engine.ps3 in " + folder;
+            statusType = MessageType.Warning;
+        }
+
+        /// <summary>Lists the levels in the game folder, also when a folder near it was picked.</summary>
+        private void FindLevels()
+        {
+            levelEngines.Clear();
+            levelNames = new string[0];
+
+            if (string.IsNullOrEmpty(gameFolder) || !Directory.Exists(gameFolder))
+                return;
+
+            foreach (string candidate in new[]
+                     {
+                         gameFolder, Path.Combine(gameFolder, "ps3data"), Path.Combine(gameFolder, "rc3", "ps3data"),
+                         Path.GetDirectoryName(gameFolder.TrimEnd('/', '\\'))
+                     })
+            {
+                if (candidate == null || !Directory.Exists(candidate))
+                    continue;
+
+                var found = new SortedDictionary<int, string>();
+                foreach (string folder in Directory.GetDirectories(candidate, "level*"))
+                {
+                    int number;
+                    string file = Path.Combine(folder, "engine.ps3");
+                    if (int.TryParse(Path.GetFileName(folder).Substring(5), out number) && File.Exists(file))
+                        found[number] = Path.GetFullPath(file);
+                }
+
+                if (found.Count == 0)
+                    continue;
+
+                gameFolder = candidate;
+                var names = new List<string>();
+                RCGame game = RCEngineFile.PeekGame(new List<string>(found.Values)[0]);
+
+                foreach (var level in found)
+                {
+                    string name = RCNames.Level(game, level.Key);
+                    levelEngines.Add(level.Value);
+                    names.Add("level" + level.Key + (name == null ? "" : "  " + name.Replace('/', '-')));
+                }
+
+                levelNames = names.ToArray();
+                return;
+            }
+        }
+
+        // ----------------------------------------------------------- categories
+
+        private void DrawCategories()
+        {
+            int picked = GUILayout.Toolbar((int) category, CategoryNames, EditorStyles.toolbarButton);
+            if (picked != (int) category)
+                ShowCategory((RCModelKind) picked);
+
+            if (category != RCModelKind.Ship || rows.Count == 0)
+                return;
+
+            int paints = rows[0].entry.source.textures.Count;
+            int paint = EditorGUILayout.IntSlider(new GUIContent("Paint job", "Which of the ship's paint jobs to preview and export."),
+                shipPaint, 0, Mathf.Max(0, paints - 1));
+
+            if (paint != shipPaint)
+            {
+                shipPaint = paint;
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    rows[i].entry.source.shipPaint = paint;
+                    rows[i].label = Label(rows[i].entry);
+                }
+
+                InvalidatePreviews();
+            }
+        }
+
+        private void ShowCategory(RCModelKind kind)
+        {
+            SetPreviewRow(null);
+            thumbnailQueue.Clear();
+            category = kind;
+            listScroll = Vector2.zero;
+
+            List<MobyRow> known;
+            if (!categories.TryGetValue(kind, out known))
+            {
+                known = ReadRows(kind);
+                categories[kind] = known;
+            }
+
+            rows = known;
+
+            if (rows.Count > 0)
+            {
+                status = "";
+                return;
+            }
+
+            statusType = MessageType.Info;
+            status = kind == RCModelKind.Weapon || kind == RCModelKind.Armor || kind == RCModelKind.Ship
+                ? "Nothing here. These are read from the global folder, which should sit next to the level folders."
+                : "This level has none.";
+        }
+
+        private static string Label(RCMobyEntry entry)
+        {
+            string known = entry.KnownName;
+            return string.IsNullOrEmpty(known) ? entry.BaseName : entry.BaseName + "  " + known;
+        }
+
+        // ---------------------------------------------------------- level scene
+
+        private void DrawScenePage()
+        {
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Build " + engine.assetFolder + " as a Unity scene", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Imports every model the level uses as a prefab and puts them where the game has them. "
+                + "Models that are already in the project are used as they are.", MessageType.None);
+
+            sceneOptions.terrain = EditorGUILayout.Toggle("Terrain", sceneOptions.terrain);
+            sceneOptions.ties = EditorGUILayout.Toggle(new GUIContent("Ties", "Buildings, bridges and other large scenery."), sceneOptions.ties);
+            sceneOptions.shrubs = EditorGUILayout.Toggle(new GUIContent("Shrubs", "Plants and other small scenery."), sceneOptions.shrubs);
+            sceneOptions.mobies = EditorGUILayout.Toggle(new GUIContent("Mobies", "Characters, enemies, crates, machines."), sceneOptions.mobies);
+
+            using (new EditorGUI.DisabledScope(!sceneOptions.mobies))
+                sceneOptions.emptyMobies = EditorGUILayout.Toggle(
+                    new GUIContent("   Also without a model", "Spawners, triggers and other logic, as empty objects."), sceneOptions.emptyMobies);
+
+            sceneOptions.sky = EditorGUILayout.Toggle("Sky", sceneOptions.sky);
+            sceneOptions.lighting = EditorGUILayout.Toggle("Light and fog", sceneOptions.lighting);
+            sceneOptions.collision = EditorGUILayout.Toggle(
+                new GUIContent("Collision", "The game's own collision, one Mesh Collider per kind of surface."), sceneOptions.collision);
+
+            EditorGUILayout.Space(4f);
+            DrawPlayerOptions();
+
+            EditorGUILayout.Space(4f);
+            sceneOptions.cutscenes = EditorGUILayout.Toggle(
+                new GUIContent("Cutscenes", "Exports the level's cutscenes with Timeline, camera and sound, and puts them in the scene under Cutscenes."),
+                sceneOptions.cutscenes);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(EditorGUIUtility.labelWidth + 3f);
+                if (GUILayout.Button(new GUIContent("Add cutscenes to the open scene",
+                        "For a level that is built already: only adds the cutscenes, nothing else is touched."), GUILayout.Width(220f)))
+                    EditorApplication.delayCall += AddCutscenes;
+                GUILayout.FlexibleSpace();
+            }
+
+            EditorGUILayout.Space(4f);
+            sceneOptions.matchCutscenes = EditorGUILayout.Toggle(
+                new GUIContent("Turn to match cutscenes", "Only turns the level half a turn, so it matches cutscenes exported from Replanetizer. It adds none; that is Cutscenes above."),
+                sceneOptions.matchCutscenes);
+            sceneOptions.intoOpenScene = EditorGUILayout.Toggle(
+                new GUIContent("Add to the open scene", "Off: a new scene is made and saved next to the level's models."), sceneOptions.intoOpenScene);
+
+            EditorGUILayout.Space(6f);
+
+            Color previousBackground = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(0.40f, 0.72f, 0.42f);
+            bool pressed = GUILayout.Button(sceneOptions.intoOpenScene ? "Build level in the open scene" : "Build level scene", GUILayout.Height(30f));
+            GUI.backgroundColor = previousBackground;
+
+            GUILayout.FlexibleSpace();
+            DrawSettings();
+            DrawStatus();
+
+            // Not from inside the layout: the build shows dialogs and swaps scenes.
+            if (pressed)
+                EditorApplication.delayCall += BuildScene;
+        }
+
+        private void DrawPlayerOptions()
+        {
+            FindPlayerSource();
+            UnityEngine.Object playerSource = PlayerSource;
+
+            sceneOptions.player = EditorGUILayout.Toggle(
+                new GUIContent("Player at the start", "Puts your own player where the game starts Ratchet, with everything else in the scene below."),
+                sceneOptions.player);
+
+            using (new EditorGUI.DisabledScope(!sceneOptions.player))
+            {
+                UnityEngine.Object picked = EditorGUILayout.ObjectField(
+                    new GUIContent("   Player and canvas from", "A scene or scene template with your player (tagged Player), cameras and canvas."),
+                    playerSource, typeof(UnityEngine.Object), false);
+
+                if (picked != playerSource)
+                {
+                    playerSource = picked;
+                    playerSourceGuid = picked == null ? "" : AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(picked));
+                    EditorPrefs.SetString(PlayerSceneKey, playerSourceGuid);
+                }
+
+                if (playerSource != null && RCPlayerStart.ScenePath(playerSource) == null)
+                    EditorGUILayout.HelpBox("Pick a scene or a scene template.", MessageType.Warning);
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(EditorGUIUtility.labelWidth + 3f);
+                if (GUILayout.Button(new GUIContent("Add player to the open scene",
+                        "For a level that is built already: only adds or moves the player, nothing else is touched."), GUILayout.Width(220f)))
+                    EditorApplication.delayCall += AddPlayer;
+                GUILayout.FlexibleSpace();
+            }
+        }
+
+        /// <summary>What was picked last, if this project has it (the choice is shared by all projects), or a good guess.</summary>
+        private void FindPlayerSource()
+        {
+            if (playerSourceGuid != null)
+                return;
+
+            playerSourceGuid = EditorPrefs.GetString(PlayerSceneKey, "");
+            if (PlayerSource != null)
+                return;
+
+            UnityEngine.Object guess = RCPlayerStart.GuessTemplate();
+            playerSourceGuid = guess == null ? "" : AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(guess));
+        }
+
+        private void AddPlayer()
+        {
+            if (engine == null)
+                return;
+
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                status = "Leave play mode first.";
+                statusType = MessageType.Warning;
+                return;
+            }
+
+            var warnings = new List<string>();
+            try
+            {
+                sceneOptions.playerScene = RCPlayerStart.ScenePath(PlayerSource);
+                GameObject player = RCSceneBuilder.PlacePlayer(engine, settings, sceneOptions, warnings);
+                status = (player != null ? player.name + " stands at the start of " + engine.assetFolder + ". Save the scene to keep it. " : "")
+                    + string.Join(" ", warnings);
+                statusType = warnings.Count > 0 ? MessageType.Warning : MessageType.Info;
+
+                if (player != null)
+                    ShowInScene(player);
+            }
+            catch (Exception e)
+            {
+                status = "The player could not be placed: " + e.Message;
+                statusType = MessageType.Error;
+                Debug.LogException(e);
+            }
+
+            Repaint();
+        }
+
+        private void AddCutscenes()
+        {
+            if (engine == null)
+                return;
+
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                status = "Leave play mode first.";
+                statusType = MessageType.Warning;
+                return;
+            }
+
+            SaveSettings();
+
+            try
+            {
+                GameObject home = PlaceCutscenes();
+                status = mapPage.status + (home != null ? " Save the scene to keep them." : "");
+                statusType = mapPage.statusType;
+
+                // With one selected, the Timeline window shows it.
+                if (home != null && home.transform.childCount > 0)
+                    ShowInScene(home.transform.GetChild(0).gameObject);
+            }
+            catch (Exception e)
+            {
+                status = "The cutscenes could not be added: " + e.Message;
+                statusType = MessageType.Error;
+                Debug.LogException(e);
+            }
+
+            Repaint();
+        }
+
+        private GameObject PlaceCutscenes()
+        {
+            return mapPage.AddToLevel(engine, vram, settings, sceneOptions, previewCache);
+        }
+
+        private static void ShowInScene(GameObject go)
+        {
+            Selection.activeGameObject = go;
+            if (SceneView.lastActiveSceneView != null)
+                SceneView.lastActiveSceneView.FrameSelected();
+        }
+
+        private void BuildScene()
+        {
+            if (engine == null)
+                return;
+
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                status = "Leave play mode first.";
+                statusType = MessageType.Warning;
+                return;
+            }
+
+            SaveSettings();
+
+            if (!sceneOptions.intoOpenScene)
+            {
+                string path = RCSceneBuilder.ScenePath(engine, settings);
+                if (File.Exists(path) && !EditorUtility.DisplayDialog("Replace the scene?",
+                        path + " already exists. Building again replaces it, including anything you added to it.", "Replace", "Cancel"))
+                    return;
+
+                if (!UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                    return;
+            }
+
+            try
+            {
+                sceneOptions.playerScene = RCPlayerStart.ScenePath(PlayerSource);
+                RCSceneResult result = RCSceneBuilder.Build(engine, settings.importTextures ? vram : null, settings, sceneOptions);
+
+                for (int i = 0; i < result.warnings.Count; i++)
+                    Debug.LogWarning("[Moby Importer] " + result.warnings[i]);
+
+                if (result.cancelled)
+                {
+                    status = "Stopped. The models imported so far are in the project; no scene was built.";
+                    statusType = MessageType.Info;
+                }
+                else
+                {
+                    status = string.Format("Placed {0} objects from {1} models{2}{3}.{4}", result.placed, result.models,
+                        result.player != null ? " and the player" : "",
+                        result.scenePath == null ? " in the open scene" : " in " + result.scenePath,
+                        result.warnings.Count > 0 ? " " + result.warnings.Count + " warning(s) logged to the console." : "");
+                    statusType = result.failed > 0 ? MessageType.Warning : MessageType.Info;
+
+                    if (sceneOptions.cutscenes)
+                    {
+                        PlaceCutscenes();
+                        status += " " + mapPage.status;
+                        if (mapPage.statusType == MessageType.Warning)
+                            statusType = MessageType.Warning;
+
+                        if (result.scenePath != null)
+                            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(result.root.scene);
+                    }
+
+                    ShowInScene(result.player != null ? result.player : result.root);
+                }
+            }
+            catch (Exception e)
+            {
+                status = "The level could not be built: " + e.Message;
+                statusType = MessageType.Error;
+                Debug.LogException(e);
+            }
+
+            Repaint();
         }
 
         // ----------------------------------------------------------------- list
@@ -262,7 +772,7 @@ namespace RatchetImport
                 var thumbRect = new Rect(x, rect.y + 2f, ThumbnailSize, ThumbnailSize);
                 Texture2D thumbnail;
 
-                if (thumbnails.TryGetValue(row.entry.modelId, out thumbnail) && thumbnail != null)
+                if (thumbnails.TryGetValue(row.entry, out thumbnail) && thumbnail != null)
                 {
                     GUI.DrawTexture(thumbRect, thumbnail, ScaleMode.ScaleToFit);
                 }
@@ -270,7 +780,7 @@ namespace RatchetImport
                 {
                     EditorGUI.DrawRect(thumbRect, new Color(0f, 0f, 0f, 0.25f));
 
-                    if (row.error == null && !thumbnails.ContainsKey(row.entry.modelId) && !thumbnailQueue.Contains(row))
+                    if (row.error == null && !thumbnails.ContainsKey(row.entry) && !thumbnailQueue.Contains(row))
                         thumbnailQueue.Add(row);
                 }
 
@@ -278,7 +788,7 @@ namespace RatchetImport
             }
 
             var labelRect = new Rect(x, rect.y + 1f, rect.width - x - 4f, 16f);
-            EditorGUI.LabelField(labelRect, RCMobyBuilder.MobyName(row.entry.modelId), EditorStyles.boldLabel);
+            EditorGUI.LabelField(labelRect, row.label, EditorStyles.boldLabel);
 
             var detailRect = new Rect(x, rect.y + (showThumbnails ? 17f : 1f), rect.width - x - 4f, 16f);
             string detail = (row.error != null)
@@ -290,7 +800,7 @@ namespace RatchetImport
             if (showThumbnails || row.error != null)
                 EditorGUI.LabelField(detailRect, detail, EditorStyles.miniLabel);
             else
-                EditorGUI.LabelField(new Rect(x + 92f, rect.y + 1f, rect.width - x - 96f, 16f), detail, EditorStyles.miniLabel);
+                EditorGUI.LabelField(new Rect(x + 200f, rect.y + 1f, rect.width - x - 204f, 16f), detail, EditorStyles.miniLabel);
 
             if (Event.current.type == EventType.MouseDown && rect.Contains(Event.current.mousePosition)
                 && !toggleRect.Contains(Event.current.mousePosition))
@@ -322,8 +832,8 @@ namespace RatchetImport
                 return true;
 
             // The name carries the hex id, so "1F3", "0x01f3" and "Moby_0x01F3" all
-            // match. Decimal is still accepted for anyone who has an id in that form.
-            return RCMobyBuilder.MobyName(row.entry.modelId).IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0
+            // match, and so does the readable name. Decimal is still accepted for anyone who has an id in that form.
+            return row.label.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0
                    || row.entry.modelId.ToString().Contains(filter);
         }
 
@@ -364,7 +874,7 @@ namespace RatchetImport
             if (previewRow == null)
             {
                 Rect empty = GUILayoutUtility.GetRect(100f, 10000f, 120f, 10000f);
-                GUI.Box(empty, "Select a moby to preview it", EditorStyles.helpBox);
+                GUI.Box(empty, "Select a model to preview it", EditorStyles.helpBox);
                 return;
             }
 
@@ -374,7 +884,7 @@ namespace RatchetImport
 
             if (preview == null)
             {
-                GUI.Box(rect, "Could not build a preview for this moby.", EditorStyles.helpBox);
+                GUI.Box(rect, "Could not build a preview for this model.", EditorStyles.helpBox);
                 return;
             }
 
@@ -383,7 +893,7 @@ namespace RatchetImport
 
             var overlay = new Rect(rect.x + 6f, rect.yMax - 20f, rect.width - 12f, 16f);
             GUI.Label(overlay, string.Format("{0}   ·   {1} tris   ·   {2} bones   ·   drag to orbit, scroll to zoom",
-                RCMobyBuilder.MobyName(previewRow.entry.modelId), previewRow.triangleCount, previewRow.boneCount),
+                previewRow.label, previewRow.triangleCount, previewRow.boneCount),
                 EditorStyles.miniLabel);
 
             DrawScrubber();
@@ -430,7 +940,7 @@ namespace RatchetImport
                     Color previousBackground = GUI.backgroundColor;
                     GUI.backgroundColor = new Color(0.40f, 0.72f, 0.42f);
 
-                    if (GUILayout.Button("Export this moby", EditorStyles.toolbarButton, GUILayout.Width(112f)))
+                    if (GUILayout.Button("Export this model", EditorStyles.toolbarButton, GUILayout.Width(118f)))
                         ExportRows(new List<MobyRow> { previewRow });
 
                     GUI.backgroundColor = previousBackground;
@@ -524,7 +1034,7 @@ namespace RatchetImport
             try
             {
                 RCMobyModel model = engine.ReadMoby(row.entry);
-                preview = RCMobyPreview.Create(engine, model, vram, settings.importScale, settings.importTextures,
+                preview = RCMobyPreview.Create(row.entry.source ?? engine, model, vram, settings.importScale, settings.importTextures,
                     settings.cutoutTransparency, settings.importChrome, previewCache);
                 preview.showBackfaces = showBackfaces;
                 preview.yaw = yaw;
@@ -533,7 +1043,7 @@ namespace RatchetImport
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[Moby Importer] Preview failed for " + RCMobyBuilder.MobyName(row.entry.modelId) + ": " + e.Message);
+                Debug.LogWarning("[Moby Importer] Preview failed for " + row.label + ": " + e.Message);
                 preview = null;
             }
 
@@ -553,7 +1063,7 @@ namespace RatchetImport
             MobyRow row = thumbnailQueue[0];
             thumbnailQueue.RemoveAt(0);
 
-            if (thumbnails.ContainsKey(row.entry.modelId))
+            if (thumbnails.ContainsKey(row.entry))
                 return;
 
             Texture2D thumbnail = null;
@@ -561,7 +1071,7 @@ namespace RatchetImport
             try
             {
                 RCMobyModel model = engine.ReadMoby(row.entry);
-                using (RCMobyPreview thumbPreview = RCMobyPreview.Create(engine, model, vram, settings.importScale,
+                using (RCMobyPreview thumbPreview = RCMobyPreview.Create(row.entry.source ?? engine, model, vram, settings.importScale,
                     settings.importTextures, settings.cutoutTransparency, settings.importChrome, previewCache))
                 {
                     thumbnail = thumbPreview.RenderThumbnail(64);
@@ -574,7 +1084,7 @@ namespace RatchetImport
                 // A model that will not build gets a blank slot rather than retrying forever.
             }
 
-            thumbnails[row.entry.modelId] = thumbnail;
+            thumbnails[row.entry] = thumbnail;
             Repaint();
         }
 
@@ -585,7 +1095,7 @@ namespace RatchetImport
             // Fixed height with its own scrollbar. Left to size itself these rows
             // compete with the list and preview for space, and lose.
             EditorGUILayout.Space(2f);
-            settingsScroll = EditorGUILayout.BeginScrollView(settingsScroll, GUILayout.Height(168f));
+            settingsScroll = EditorGUILayout.BeginScrollView(settingsScroll, GUILayout.Height(190f));
             DrawSettingsBody();
             EditorGUILayout.EndScrollView();
         }
@@ -618,16 +1128,27 @@ namespace RatchetImport
 
             EditorGUI.BeginChangeCheck();
             settings.importTextures = EditorGUILayout.Toggle("Import textures", settings.importTextures);
+            if (!settings.importTextures)
+                EditorGUILayout.HelpBox("Everything you export now will be white. Turn this on and export again to add the textures.", MessageType.Warning);
 
             using (new EditorGUI.DisabledScope(!settings.importTextures))
                 settings.cutoutTransparency = EditorGUILayout.Toggle("Alpha clip transparent textures", settings.cutoutTransparency);
 
             settings.importChrome = EditorGUILayout.Toggle(
                 new GUIContent("Import chrome parts",
-                    "The game's metal pass: extra geometry with no UVs, shaded from an environment map. Imported as a plain reflective material."),
+                    "The shine on metal: a second layer over the painted surface, drawn with the RatchetImport/Chrome shader."),
                 settings.importChrome);
 
-            if (EditorGUI.EndChangeCheck() || scaleChanged)
+            bool looksChanged = EditorGUI.EndChangeCheck();
+
+            settings.rebuildPrefabs = EditorGUILayout.Toggle(
+                new GUIContent("Rebuild existing prefabs",
+                    "Off: a prefab that is already in the project is kept with everything you added to it, and only its mesh and clips are refreshed."),
+                settings.rebuildPrefabs);
+            placeInScene = EditorGUILayout.Toggle(
+                new GUIContent("Place in open scene", "Also put exported models in the scene, in front of the Scene view camera."), placeInScene);
+
+            if (looksChanged || scaleChanged)
                 InvalidatePreviews();
         }
 
@@ -642,6 +1163,9 @@ namespace RatchetImport
                 preview.Dispose();
                 preview = null;
             }
+
+            // The map is drawn with the same materials.
+            mapPage.Close();
 
             previewCache.DestroyMaterials();
             ClearThumbnails();
@@ -667,8 +1191,8 @@ namespace RatchetImport
                 GUI.backgroundColor = new Color(0.40f, 0.72f, 0.42f);
 
             string label = (selected > 0)
-                ? string.Format("Export {0} ticked moby(s)", selected)
-                : "Export ticked mobies...";
+                ? string.Format("Export {0} ticked model(s)", selected)
+                : "Export ticked models...";
 
             bool pressed = GUILayout.Button(label, GUILayout.Height(26f));
             GUI.backgroundColor = previousBackground;
@@ -679,7 +1203,7 @@ namespace RatchetImport
             if (selected == 0)
             {
                 status = "Nothing is ticked. Use the checkbox on the left of each row, or the "
-                         + "\"Export this moby\" button above the preview to export just the one you are looking at.";
+                         + "\"Export this model\" button above the preview to export just the one you are looking at.";
                 statusType = MessageType.Info;
                 return;
             }
@@ -709,6 +1233,8 @@ namespace RatchetImport
 
         private void ReleaseLevel()
         {
+            mapPage.Close();
+
             if (preview != null)
             {
                 preview.Dispose();
@@ -720,6 +1246,8 @@ namespace RatchetImport
             ClearThumbnails();
             previewCache.DestroyAll();
             textureBrowser.Reset();
+            uiPage.Close();
+            soundPage.Close();
 
             if (vram != null)
             {
@@ -743,7 +1271,10 @@ namespace RatchetImport
         {
             ReleaseLevel();
             engine = null;
-            rows.Clear();
+            categories.Clear();
+            rows = new List<MobyRow>();
+            category = RCModelKind.Moby;
+            shipPaint = 0;
             filtered.Clear();
             status = "";
 
@@ -785,19 +1316,45 @@ namespace RatchetImport
                           + "; reading as Ratchet & Clank 1-3.");
             }
 
+            rows = ReadRows(RCModelKind.Moby);
+            categories[RCModelKind.Moby] = rows;
+
+            if (string.IsNullOrEmpty(status))
+            {
+                status = string.Format("Loaded {0} moby models from {1}.", rows.Count,
+                    Path.GetFileName(Path.GetDirectoryName(enginePath)));
+                statusType = MessageType.Info;
+            }
+        }
+
+        private List<MobyRow> ReadRows(RCModelKind kind)
+        {
+            var result = new List<MobyRow>();
+            List<RCMobyEntry> entries;
+
             try
             {
-                for (int i = 0; i < engine.mobyEntries.Count; i++)
+                entries = engine.GetEntries(kind);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                return result;
+            }
+
+            try
+            {
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    RCMobyEntry entry = engine.mobyEntries[i];
+                    RCMobyEntry entry = entries[i];
                     if (!entry.HasModel)
                         continue;
 
-                    if (EditorUtility.DisplayCancelableProgressBar("Reading moby table",
-                            RCMobyBuilder.MobyName(entry.modelId), (float) i / engine.mobyEntries.Count))
+                    if (EditorUtility.DisplayCancelableProgressBar("Reading models",
+                            entry.BaseName, (float) i / entries.Count))
                         break;
 
-                    var row = new MobyRow { entry = entry };
+                    var row = new MobyRow { entry = entry, label = Label(entry) };
 
                     try
                     {
@@ -808,7 +1365,7 @@ namespace RatchetImport
                         row.boneCount = model.HasSkeleton ? model.boneCount : 0;
                         row.animationCount = model.animations.Count;
 
-                        if (model.VertexCount == 0)
+                        if (model.indices.Length == 0 && model.metalIndices.Length == 0)
                             row.error = "no geometry";
                     }
                     catch (Exception e)
@@ -816,7 +1373,7 @@ namespace RatchetImport
                         row.error = "unreadable: " + e.Message;
                     }
 
-                    rows.Add(row);
+                    result.Add(row);
                 }
             }
             finally
@@ -824,12 +1381,7 @@ namespace RatchetImport
                 EditorUtility.ClearProgressBar();
             }
 
-            if (string.IsNullOrEmpty(status))
-            {
-                status = string.Format("Loaded {0} moby models from {1}.", rows.Count,
-                    Path.GetFileName(Path.GetDirectoryName(enginePath)));
-                statusType = MessageType.Info;
-            }
+            return result;
         }
 
         // ------------------------------------------------------------ importing
@@ -846,10 +1398,15 @@ namespace RatchetImport
             ExportRows(ticked);
         }
 
-        private void ExportRows(List<MobyRow> requested)
+        private void SaveSettings()
         {
             EditorPrefs.SetString(OutputFolderKey, settings.outputFolder);
             EditorPrefs.SetFloat(ImportScaleKey, settings.importScale);
+        }
+
+        private void ExportRows(List<MobyRow> requested)
+        {
+            SaveSettings();
 
             var queue = new List<MobyRow>();
             for (int i = 0; i < requested.Count; i++)
@@ -860,25 +1417,26 @@ namespace RatchetImport
 
             if (queue.Count == 0)
             {
-                status = "Nothing to export - the chosen mobies are unreadable or have no geometry.";
+                status = "Nothing to export - the chosen models are unreadable or have no geometry.";
                 statusType = MessageType.Warning;
                 return;
             }
 
-            var materialCache = new Dictionary<int, Material>();
+            var materialCache = new Dictionary<string, Material>();
             var failures = new List<string>();
             var warnings = new List<string>();
             int imported = 0;
-            string lastPrefab = null;
+            int kept = 0;
+            var prefabs = new List<string>();
 
             try
             {
                 for (int i = 0; i < queue.Count; i++)
                 {
                     MobyRow row = queue[i];
-                    string name = RCMobyBuilder.MobyName(row.entry.modelId);
+                    string name = row.label;
 
-                    if (EditorUtility.DisplayCancelableProgressBar("Importing mobies", name, (float) i / queue.Count))
+                    if (EditorUtility.DisplayCancelableProgressBar("Importing models", name, (float) i / queue.Count))
                         break;
 
                     try
@@ -888,7 +1446,9 @@ namespace RatchetImport
                             settings.importTextures ? vram : null, materialCache);
 
                         imported++;
-                        lastPrefab = result.prefabPath;
+                        prefabs.Add(result.prefabPath);
+                        if (result.keptPrefab)
+                            kept++;
 
                         for (int w = 0; w < result.warnings.Count; w++)
                             warnings.Add(name + ": " + result.warnings[w]);
@@ -910,11 +1470,14 @@ namespace RatchetImport
             for (int i = 0; i < warnings.Count; i++)
                 Debug.LogWarning("[Moby Importer] " + warnings[i]);
 
-            if (lastPrefab != null)
+            if (prefabs.Count > 0)
             {
-                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(lastPrefab);
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(prefabs[prefabs.Count - 1]);
                 if (asset != null)
                     EditorGUIUtility.PingObject(asset);
+
+                if (placeInScene)
+                    PlaceInScene(prefabs);
             }
 
             if (failures.Count > 0)
@@ -924,10 +1487,37 @@ namespace RatchetImport
             }
             else
             {
-                status = string.Format("Imported {0} moby(s) into {1}.{2}", imported, settings.outputFolder,
+                status = string.Format("Imported {0} model(s) into {1}.{2}{3}", imported, settings.outputFolder,
+                    kept > 0 ? " " + kept + " prefab(s) already existed and were kept; their mesh and clips were refreshed." : "",
                     warnings.Count > 0 ? " " + warnings.Count + " warning(s) logged to the console." : "");
                 statusType = MessageType.Info;
             }
+        }
+
+        /// <summary>Puts prefabs side by side where the Scene view is looking.</summary>
+        private static void PlaceInScene(List<string> paths)
+        {
+            Vector3 at = SceneView.lastActiveSceneView != null ? SceneView.lastActiveSceneView.pivot : Vector3.zero;
+            var placed = new List<GameObject>();
+
+            foreach (string path in paths)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null)
+                    continue;
+
+                var instance = (GameObject) PrefabUtility.InstantiatePrefab(prefab);
+                Undo.RegisterCreatedObjectUndo(instance, "Place " + prefab.name);
+
+                var renderer = instance.GetComponentInChildren<Renderer>();
+                float half = renderer == null ? 0.5f : renderer.bounds.extents.x;
+                at.x += half;
+                instance.transform.position = at;
+                at.x += half + 0.5f;
+                placed.Add(instance);
+            }
+
+            Selection.objects = placed.ToArray();
         }
     }
 }

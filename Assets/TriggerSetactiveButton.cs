@@ -24,7 +24,7 @@ public class TriggerSetactiveButton : MonoBehaviour
     {
         if(Istrigger)
         {
-            if(Input.GetKeyDown(Button_))
+            if(GameInput.InteractDown() || Input.GetKeyDown(Button_))
             {
                 foreach(GameObject go in SetactiveObject)
                 {

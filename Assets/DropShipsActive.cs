@@ -7,6 +7,8 @@ public class DropShipsActive : MonoBehaviour
 
     public List<GameObject> enemies = new List<GameObject>();
     public int currentEnemyIndex = 0;
+    [Tooltip("How many ships that attack at the same time")]
+    public int ActiveAtOnce = 3;
    
 
 
@@ -21,37 +23,30 @@ public class DropShipsActive : MonoBehaviour
     void Update()
     {
        
-        if (enemies[currentEnemyIndex] == null)
-        {
-            // Set the next enemy as current
-            currentEnemyIndex++;
+        int destroyed = 0;
+        int active = 0;
 
-            // Check if there are any more enemies in the list
-            if (currentEnemyIndex >= enemies.Count)
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            if (enemies[i] == null)
             {
-                // No more enemies in the list, do something else
-                return;
+                destroyed++;
             }
-
-            // Activate the next enemy
-           enemies[currentEnemyIndex].gameObject.SetActive(true);
-
-
-
-
-
-            MissionSound.MissionSound_.i = currentEnemyIndex;
-            MissionSound.MissionSound_.Mission4(currentEnemyIndex);
-        }
-        else
-        {
-            enemies[currentEnemyIndex].SetActive(true);
+            else if (active < ActiveAtOnce)
+            {
+                // Keep a few ships in the air, the next one joins when one is shot down
+                active++;
+                if (!enemies[i].activeSelf) enemies[i].SetActive(true);
+            }
         }
 
+        if (destroyed == currentEnemyIndex) return;
+        currentEnemyIndex = destroyed;
 
-      
-          
-        
+        // The last ship ends the mission instead (EnemiesMission)
+        if (destroyed >= enemies.Count) return;
 
+        MissionSound.MissionSound_.i = currentEnemyIndex;
+        MissionSound.MissionSound_.Mission4(currentEnemyIndex);
     }
 }

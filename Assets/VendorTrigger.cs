@@ -18,9 +18,9 @@ public class VendorTrigger : MonoBehaviour
 
     private void Update()
     {
-        if (isTrigger && Input.GetKeyDown(KeyCode.E))
+        if (isTrigger && GameInput.InteractDown())
         {
-            if (VendingMenu.Instance != null && !VendingMenu.Instance.isVendingOpen)
+            if (VendingMenu.Instance != null && !VendingMenu.Instance.isVendingOpen && VendingMenu.Instance.ToggledFrame != Time.frameCount)
             {
                 VendingMenu.Instance.EnterVending();
 

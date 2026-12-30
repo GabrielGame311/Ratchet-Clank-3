@@ -25,7 +25,7 @@ public class DropShipAnime : MonoBehaviour
 
     public void Shoot()
     {
-        GetComponentInParent<ThyrranoidArcShip>().Shooting();
+        // Skotten avfyras av ThyrranoidArcShip. Metoden finns kvar för att animationen anropar den.
 
     }
 }

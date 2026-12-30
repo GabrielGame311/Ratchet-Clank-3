@@ -24,6 +24,7 @@ public class IOSController : MonoBehaviour
     GranadeShooter GranadeShooter_;
     GunBall GunBall_;
     GunShooter GunShooter_;
+    PlasmaWheep PlasmaWheep_;
     public GameObject EnterRangerShip_;
     public float RotationSpeedY;
     public Button FireButton_;
@@ -71,6 +72,7 @@ public class IOSController : MonoBehaviour
         GranadeShooter_ = GameObject.FindObjectOfType<GranadeShooter>();
         GunBall_ = GameObject.FindObjectOfType<GunBall>();
         GunShooter_ = GameObject.FindObjectOfType<GunShooter>();
+        PlasmaWheep_ = GameObject.FindObjectOfType<PlasmaWheep>();
 
 
 
@@ -137,6 +139,10 @@ public class IOSController : MonoBehaviour
         if(GunShooter_ != null)
         {
             GunShooter_.shoot();
+        }
+        if (PlasmaWheep_ != null)
+        {
+            PlasmaWheep_.Attack();
         }
  
 

@@ -16,6 +16,6 @@ public class RotateTorretUI : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        transform.Rotate(0, 0, +speed);
+        transform.Rotate(0, 0, speed * 60f * Time.deltaTime); // Lika snabbt oavsett FPS
     }
 }

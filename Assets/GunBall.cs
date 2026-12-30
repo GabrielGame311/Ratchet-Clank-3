@@ -33,7 +33,7 @@ public class GunBall : MonoBehaviour
         {
             if (IOSController.IosController_ == null)
             {
-                if (Input.GetKeyDown(KeyCode.Mouse0))
+                if (GameInput.ShootDown)
                 {
                     ThrowBall();
                 }

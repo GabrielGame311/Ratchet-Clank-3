@@ -32,8 +32,8 @@ public class GranadeDamage : MonoBehaviour
 
         if (other.CompareTag("Enemie"))
         {
-            other.GetComponent<EnemiesHealth>().TakeDamage(Damage);
-            other.GetComponent<CircleExplod>().TakeDamage(Damage);
+            if (other.TryGetComponent(out EnemiesHealth enemy)) enemy.TakeDamage(Damage);
+            if (other.TryGetComponent(out CircleExplod circle)) circle.TakeDamage(Damage);
         }
         if (other.CompareTag("Box"))
         {

@@ -97,6 +97,7 @@ public class VendingShop : MonoBehaviour
             // Skapa endast knapp om vapnet faktiskt behöver ammo
             GameObject newButton = Instantiate(shopVendorButtonPrefab, contentContainer);
             newButton.SetActive(true);
+            newButton.AddComponent<ShopWeaponButton>().weapon = wp; // Handkontroll
 
             var shopUI = newButton.GetComponent<Shop_UI>();
             var weaponUI = wp.GetComponent<WeaponsUI>();

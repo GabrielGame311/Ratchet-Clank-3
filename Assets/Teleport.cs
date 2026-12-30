@@ -29,7 +29,7 @@ public class Teleport : MonoBehaviour
         
         if(ISTrigger)
         {
-            if(Input.GetKeyDown(KeyCode.E))
+            if(GameInput.InteractDown())
             {
                 player.GetComponent<CharacterController>().enabled = false;
                 player.transform.position = TeleportPoint.position;

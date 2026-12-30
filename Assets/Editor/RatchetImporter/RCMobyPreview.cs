@@ -13,9 +13,10 @@ namespace RatchetImport
     /// </summary>
     internal sealed class RCPreviewCache
     {
-        public readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
-        public readonly Dictionary<int, bool> textureHasAlpha = new Dictionary<int, bool>();
-        public readonly Dictionary<int, Material> materials = new Dictionary<int, Material>();
+        // Keyed by file as well as id: weapons, armors and ships number their own textures.
+        public readonly Dictionary<(RCEngineFile, int), Texture2D> textures = new Dictionary<(RCEngineFile, int), Texture2D>();
+        public readonly Dictionary<(RCEngineFile, int), bool> textureHasAlpha = new Dictionary<(RCEngineFile, int), bool>();
+        public readonly Dictionary<(RCEngineFile, RCMaterialSlot), Material> materials = new Dictionary<(RCEngineFile, RCMaterialSlot), Material>();
 
         public void DestroyMaterials()
         {
@@ -29,7 +30,7 @@ namespace RatchetImport
             textureHasAlpha.Clear();
         }
 
-        private static void Destroy<T>(Dictionary<int, T> cache) where T : UnityEngine.Object
+        private static void Destroy<TKey, T>(Dictionary<TKey, T> cache) where T : UnityEngine.Object
         {
             foreach (T value in cache.Values)
             {
@@ -133,16 +134,16 @@ namespace RatchetImport
             preview.model = model;
             preview.scale = model.size * importScale;
 
-            var submeshTextureIds = new List<int>();
-            preview.mesh = RCMobyFactory.BuildMesh(model, preview.scale, includeChrome, submeshTextureIds, preview.warnings);
+            var slots = new List<RCMaterialSlot>();
+            preview.mesh = RCMobyFactory.BuildMesh(model, preview.scale, includeChrome, slots, preview.warnings);
             preview.mesh.name = "PreviewMesh";
             preview.mesh.hideFlags = HideFlags.HideAndDontSave;
             preview.bounds = preview.mesh.bounds;
 
-            var materials = new Material[submeshTextureIds.Count];
-            for (int i = 0; i < submeshTextureIds.Count; i++)
+            var materials = new Material[slots.Count];
+            for (int i = 0; i < slots.Count; i++)
             {
-                materials[i] = GetSharedMaterial(engine, submeshTextureIds[i], vram, withTextures, cutoutTransparency,
+                materials[i] = GetSharedMaterial(engine, slots[i], vram, withTextures, cutoutTransparency,
                     cache, preview.warnings);
             }
 
@@ -243,18 +244,37 @@ namespace RatchetImport
         /// level, so browsing the list does not re-decode the texture table each time.
         /// The caches are owned by the window and outlive individual previews.
         /// </summary>
-        private static Material GetSharedMaterial(RCEngineFile engine, int textureId, Stream vram, bool withTextures,
+        internal static Material GetSharedMaterial(RCEngineFile engine, RCMaterialSlot slot, Stream vram, bool withTextures,
             bool cutoutTransparency, RCPreviewCache cache, List<string> warnings)
         {
+            int textureId = slot.textureId;
+            var textureKey = (engine, textureId);
+            var materialKey = (engine, slot);
+
             Material cached;
-            if (cache.materials.TryGetValue(textureId, out cached) && cached != null)
+            if (cache.materials.TryGetValue(materialKey, out cached) && cached != null)
                 return cached;
 
             if (textureId == RCMobyFactory.ChromeTextureId)
             {
-                Material chrome = RCMobyFactory.CreateChromeMaterial("preview_chrome");
+                // Kept apart from the same picture on ordinary surfaces, which is stored upside down.
+                var reflectionKey = (engine.Level, RCMobyFactory.ChromeTextureId);
+                Texture2D reflection = null;
+
+                if (withTextures && (!cache.textures.TryGetValue(reflectionKey, out reflection) || reflection == null))
+                {
+                    bool alpha;
+                    reflection = RCMobyFactory.DecodeTexture(engine.Level, RCMobyFactory.ReflectionTextureId, vram, out alpha, warnings);
+                    if (reflection != null)
+                        reflection.hideFlags = HideFlags.HideAndDontSave;
+
+                    cache.textures[reflectionKey] = reflection;
+                    cache.textureHasAlpha[reflectionKey] = alpha;
+                }
+
+                Material chrome = RCMobyFactory.CreateChromeMaterial("preview_chrome", reflection);
                 chrome.hideFlags = HideFlags.HideAndDontSave;
-                cache.materials[textureId] = chrome;
+                cache.materials[materialKey] = chrome;
                 return chrome;
             }
 
@@ -263,27 +283,31 @@ namespace RatchetImport
 
             if (withTextures && textureId >= 0)
             {
-                if (cache.textures.TryGetValue(textureId, out texture) && texture != null)
+                if (cache.textures.TryGetValue(textureKey, out texture) && texture != null)
                 {
-                    cache.textureHasAlpha.TryGetValue(textureId, out hasAlpha);
+                    cache.textureHasAlpha.TryGetValue(textureKey, out hasAlpha);
                 }
                 else
                 {
-                    texture = RCMobyFactory.DecodeTexture(engine, textureId, vram, out hasAlpha, warnings);
+                    texture = RCMobyFactory.LoadCompressed(engine, textureId, vram, out hasAlpha);
+                    if (texture == null)
+                        texture = RCMobyFactory.DecodeTexture(engine, textureId, vram, out hasAlpha, warnings);
                     if (texture != null)
                     {
                         texture.hideFlags = HideFlags.HideAndDontSave;
                         texture.wrapMode = TextureWrapMode.Repeat;
                     }
 
-                    cache.textures[textureId] = texture;
-                    cache.textureHasAlpha[textureId] = hasAlpha;
+                    cache.textures[textureKey] = texture;
+                    cache.textureHasAlpha[textureKey] = hasAlpha;
                 }
             }
 
-            Material material = RCMobyFactory.CreateMaterial("preview_" + textureId, texture, hasAlpha, cutoutTransparency);
+            Material material = RCMobyFactory.CreateMaterial("preview_" + textureId, texture, hasAlpha && !slot.opaque, cutoutTransparency);
             material.hideFlags = HideFlags.HideAndDontSave;
-            cache.materials[textureId] = material;
+            if (texture != null && !texture.isReadable)
+                RCMobyFactory.FlipTexture(material);
+            cache.materials[materialKey] = material;
             return material;
         }
 

@@ -15,15 +15,16 @@ public class UpgradeInfo : MonoBehaviour
         UpgradeInfo_ = GetComponent<UpgradeInfo>();
     }
 
-    // Update is called once per frame
-    void Update()
+    private Coroutine hiding;
+
+    /// <summary>Visar texten i fem sekunder.</summary>
+    public void Show(string text)
     {
-        if(UpgradeObj.activeSelf)
-        {
-            StartCoroutine(Wait());
-        }
-
-
+        if (UpgradeText != null) UpgradeText.text = text;
+        if (UpgradeObj == null) return;
+        UpgradeObj.SetActive(true);
+        if (hiding != null) StopCoroutine(hiding);
+        hiding = StartCoroutine(Wait());
     }
 
     IEnumerator Wait()
@@ -31,5 +32,6 @@ public class UpgradeInfo : MonoBehaviour
         yield return new WaitForSeconds(5);
 
         UpgradeObj.SetActive(false);
+        hiding = null;
     }
 }

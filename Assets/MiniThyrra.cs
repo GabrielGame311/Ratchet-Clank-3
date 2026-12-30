@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -46,6 +46,14 @@ public class MiniThyrra : MonoBehaviour
         
         patrolTimer = patrolSwitchTime;
         IsPatroling = true;
+    }
+
+    // HopBack stänger av skriptet medan den kastas bakåt. Pågående hopp och pauser ska då inte fortsätta efteråt
+    void OnDisable()
+    {
+        StopAllCoroutines();
+        isJumping = false;
+        isPatrolWaiting = false;
     }
 
     void Update()
@@ -239,4 +247,4 @@ public class MiniThyrra : MonoBehaviour
             }
         }
     }
-}
+}

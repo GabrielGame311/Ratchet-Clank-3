@@ -53,6 +53,11 @@ public class ScrewMission : MonoBehaviour
     private float currentRotatedAngle = 0f;
     private bool isTransitioning = false;
 
+    /// <summary>Nere och går inte att skruva. SpawnTime på Mission1 höjer en skruv i taget.</summary>
+    public bool IsWaiting { get; private set; }
+    private Vector3 raisedPos;
+    private bool knowsRaised;
+
     // Sparade ursprungliga transform-värden för nyckeln
     private Vector3 baseWrenchLocalPos;
     private Quaternion baseWrenchLocalRot;
@@ -141,15 +146,47 @@ public class ScrewMission : MonoBehaviour
 
     void Update()
     {
-        if (!isTrigger || isScrowed) return;
+        if (IsWaiting || !isTrigger || isScrowed) return;
 
-        if (Input.GetKeyDown(KeyCode.E) && !isTransitioning)
+        if (GameInput.InteractDown() && !isTransitioning)
         {
             if (isInteracting) StopScrewInteraction();
             else StartCoroutine(AttachWrenchSequence());
         }
 
         if (isInteracting && !isTransitioning) HandleScrewProcess();
+    }
+
+    // --- EN SKRUV I TAGET ---
+    /// <summary>Sänker skruven tills det är dess tur.</summary>
+    public void Lower()
+    {
+        if (isScrowed || screw == null) return;
+        if (!knowsRaised) raisedPos = screw.position;
+        knowsRaised = true;
+        IsWaiting = true;
+        if (scrowPoint != null) screw.position = scrowPoint.position;
+    }
+
+    /// <summary>Nu är det den här skruvens tur: den kommer upp och går att skruva.</summary>
+    public void Raise()
+    {
+        if (IsWaiting && !isScrowed) StartCoroutine(Raising());
+    }
+
+    IEnumerator Raising()
+    {
+        const float Seconds = 1.2f;
+        Vector3 from = screw.position;
+        for (float t = 0f; t < Seconds; t += Time.deltaTime)
+        {
+            screw.position = Vector3.Lerp(from, raisedPos, Mathf.SmoothStep(0f, 1f, t / Seconds));
+            screw.Rotate(Vector3.up, 360f * Time.deltaTime / Seconds, Space.World); // skruvar sig upp
+            yield return null;
+        }
+
+        screw.position = raisedPos;
+        IsWaiting = false;
     }
 
     void LateUpdate()
@@ -216,7 +253,7 @@ public class ScrewMission : MonoBehaviour
     // --- 2. SKRUVNING & SPRÅNG I CIRKEL ---
     void HandleScrewProcess()
     {
-        if (Input.GetKey(KeyCode.Mouse0))
+        if (GameInput.ShootHeld)
         {
             float stepAngle = rotationSpeed * Time.deltaTime;
             currentRotatedAngle += stepAngle;
@@ -314,7 +351,7 @@ public class ScrewMission : MonoBehaviour
         isScrowed = true;
         if (scrowPoint != null) screw.position = scrowPoint.position;
 
-       turretScrow.OpenScrow();
+       if (turretScrow != null) turretScrow.OpenScrow();
 
         UpdateScrewColor(1f);
 
@@ -364,7 +401,7 @@ public class ScrewMission : MonoBehaviour
         {
             enabled = false;
             
-            EnemiesMission.instance.ScrewMission_.Remove(GetComponent<ScrewMission>());
+            if (EnemiesMission.instance != null) EnemiesMission.instance.ScrewMission_.Remove(GetComponent<ScrewMission>());
             
         }
     }

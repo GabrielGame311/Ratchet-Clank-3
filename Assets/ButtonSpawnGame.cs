@@ -25,7 +25,7 @@ public class ButtonSpawnGame : MonoBehaviour
        
         rectTransform = GetComponent<RectTransform>();
         anime = GetComponent<Animator>();
-        GetComponentInChildren<TMP_Text>().text = KeyText;
+        GetComponentInChildren<TMP_Text>().text = GameInput.KeyLabel(KeyText);
         isHandled = false;
         if (currentActiveKey == null)
             currentActiveKey = this;

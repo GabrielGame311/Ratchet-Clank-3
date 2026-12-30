@@ -53,7 +53,7 @@ public class DrivePhinix : MonoBehaviour
     {
         if (IsTrigger)
         {
-            if (Input.GetKeyDown(KeyCode.E))
+            if (GameInput.InteractDown())
             {
                 // Disable player movement
                 Player_.GetComponent<CharacterController>().enabled = false;

@@ -38,7 +38,7 @@ public class CharacterHang : MonoBehaviour
         {
             StartHanging();
         }
-        else if (isHanging && Input.GetKeyDown(KeyCode.Space))
+        else if (isHanging && GameInput.JumpDown)
         {
             StopHanging();
             GameObject.FindObjectOfType<QuarkController>().Jumps2();

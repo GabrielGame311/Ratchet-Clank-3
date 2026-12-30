@@ -32,13 +32,15 @@ public class VehicleEnterExit : MonoBehaviour
 
     void Update()
     {
-        // Hoppa IN i bilen när man står bredvid och trycker E
-        if (isPlayerNear && !isDriving && Input.GetKeyDown(interactKey))
+        bool pressed = (isPlayerNear || isDriving) && (GameInput.InteractDown() || Input.GetKeyDown(interactKey));
+
+        // Hoppa IN i bilen när man står bredvid och trycker E eller triangel
+        if (isPlayerNear && !isDriving && pressed)
         {
             EnterVehicle();
         }
-        // Hoppa UR bilen när man kör och trycker E
-        else if (isDriving && Input.GetKeyDown(interactKey))
+        // Hoppa UR bilen när man kör och trycker E eller triangel
+        else if (isDriving && pressed)
         {
             ExitVehicle();
         }

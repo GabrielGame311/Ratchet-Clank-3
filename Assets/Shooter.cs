@@ -12,6 +12,7 @@ public class Shooter : MonoBehaviour
     public float rotationSpeed = 5f;
     public float maxRotationDown = -80f;
     public bool IsTrigger = false;
+    const float PadSpeed = 120f; // Grader per sekund med hoger spak
 
 
 
@@ -29,15 +30,16 @@ public class Shooter : MonoBehaviour
     void Update()
     {
         
-        if(Input.GetKeyDown(KeyCode.Mouse0))
+        if(GameInput.ShootDown)
         {
 
             Fire();
         }
 
         // Get mouse input
-        float mouseX = Input.GetAxis("Mouse X");
-        float mouseY = Input.GetAxis("Mouse Y");
+        Vector2 look = GameInput.Look * (PadSpeed * Time.deltaTime / Mathf.Max(0.01f, rotationSpeed));
+        float mouseX = Input.GetAxis("Mouse X") + look.x;
+        float mouseY = Input.GetAxis("Mouse Y") + look.y;
 
         // Apply rotation to the object
         // In this example, we're rotating around the object's local up and right axes
