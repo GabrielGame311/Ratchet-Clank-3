@@ -1,62 +1,62 @@
 # Ratchet and Clank 3 PC Edition
 
-Ett fanprojekt som bygger upp *Ratchet & Clank 3* (*Up Your Arsenal*) för PC i Unity. Målet är att rörelser, vapen, fiender, uppdrag och filmscener ska kännas som i originalspelet.
+A fan project that rebuilds *Ratchet & Clank 3* (*Up Your Arsenal*) for PC in Unity. The goal is for the movement, weapons, enemies, missions and cutscenes to feel like the original game.
 
-> Projektet är under utveckling (version 0.1). Allt är inte klart, och banor och funktioner ändras ofta.
+> The project is in development (version 0.1). Not everything is finished, and levels and features change often.
 
-## Det här finns i spelet
+## What's in the game
 
-- **Ratchets rörelser:** dubbelhopp, glidflykt med Clank, långhopp, volthopp, vägghopp, linor och Charge Boots.
-- **Vapen:** skiftnyckeln med kombo, hyperslag och kast, samt bland annat Shock Blaster, Nitro Launcher, Plasma Whip och Infector. Vapnen går upp i nivå och väljs i ett vapenhjul.
-- **Uppdrag:** strider tillsammans med Galactic Rangers, bultar att skruva, dropships som släpper fiender, skeppsstrider och fritt fall.
-- **Filmscener:** scener från originalet som spelas upp med Unity Timeline.
-- **Annat:** butik, rustningar, sparning, minispel och en bana där man spelar som Qwark.
-- **Styrning:** tangentbord och mus eller handkontroll.
+- **Ratchet's movement:** double jump, gliding with Clank, long jump, side flip, wall jump, ziplines and Charge Boots.
+- **Weapons:** the wrench with its combo, hyper-strike and throw, plus the Shock Blaster, Nitro Launcher, Plasma Whip, Infector and more. Weapons level up and are picked from a weapon wheel.
+- **Missions:** battles alongside the Galactic Rangers, bolts to turn, dropships that drop off enemies, ship battles and free fall.
+- **Cutscenes:** scenes from the original game, played with Unity Timeline.
+- **More:** a shop, armor, saving, minigames and a level where you play as Qwark.
+- **Input:** keyboard and mouse, or a controller.
 
-## Banor
+## Levels
 
-Veldin, Florana, Starship Phoenix, Marcadia, Annihilation Nation, Aquatos, Tyhrranosis, Blackwater City, Holostar Studios, Metropolis, Zeldrin Starport, Aridia, Qwarks gömställe och Command Center. Hur långt banorna har kommit varierar.
+Veldin, Florana, Starship Phoenix, Marcadia, Annihilation Nation, Aquatos, Tyhrranosis, Blackwater City, Holostar Studios, Metropolis, Zeldrin Starport, Aridia, Qwark's Hideout and Command Center. How far along each level is varies.
 
-## Kontroller
+## Controls
 
-| Gör | Tangentbord och mus | Handkontroll (PlayStation) |
+| Action | Keyboard and mouse | Controller (PlayStation) |
 |---|---|---|
-| Gå | WASD | Vänster spak eller styrkorset |
-| Kamera | Musen | Höger spak |
-| Hoppa, dubbelhopp | Mellanslag | Kryss |
-| Huka | C | R1 |
-| Skjuta | Vänster musknapp | Cirkel |
-| Slå med skiftnyckeln | F | Fyrkant |
-| Kasta skiftnyckeln | Höger musknapp, eller C + F | R1 + fyrkant |
-| Använda, prata, köpa | E | Triangel |
-| Vapenhjulet | B | Triangel |
-| Charge Boots | Vänster skift | R1 två gånger |
-| Pausmeny | Esc | Options |
+| Move | WASD | Left stick or D-pad |
+| Camera | Mouse | Right stick |
+| Jump, double jump | Space | Cross |
+| Crouch | C | R1 |
+| Shoot | Left mouse button | Circle |
+| Swing the wrench | F | Square |
+| Throw the wrench | Right mouse button, or C + F | R1 + Square |
+| Use, talk, buy | E | Triangle |
+| Weapon wheel | B | Triangle |
+| Charge Boots | Left Shift | R1 twice |
+| Pause menu | Esc | Options |
 
-## Öppna projektet
+## Opening the project
 
-1. Installera [Unity](https://unity.com/download) **6000.3.9f1** och [Git LFS](https://git-lfs.com).
-2. Ladda ner projektet:
+1. Install [Unity](https://unity.com/download) **6000.3.9f1** and [Git LFS](https://git-lfs.com).
+2. Download the project:
    ```
    git lfs install
    git clone https://github.com/GabrielGame311/Ratchet-Clank-3.git
    ```
-3. Öppna mappen i Unity Hub. Första gången tar det en stund innan allt är inläst.
-4. Öppna scenen `Assets/Ratchet and Clank 3/Scenes/MainMenu.unity` och tryck på Play.
+3. Open the folder in Unity Hub. The first import takes a while.
+4. Open the scene `Assets/Ratchet and Clank 3/Scenes/MainMenu.unity` and press Play.
 
-Saknas bilder, ljud eller modeller efter nedladdningen beror det troligen på att projektets LFS-utrymme på GitHub är slut för tillfället.
+If images, sounds or models are missing after the download, the project's LFS quota on GitHub has probably run out for the moment.
 
-## Mappar
+## Folders
 
-| Mapp | Innehåll |
+| Folder | Contents |
 |---|---|
-| `Assets/Ratchet and Clank 3/Scenes` | Spelets banor och menyer |
-| `Assets/Ratchet and Clank 3/Prefab` | Spelaren, vapen, fiender, skepp och annat |
-| `Assets/Cutscene` | Filmscener, banornas splines och modeller till dem |
-| `Assets/Editor/RatchetImporter` | Moby Importer, verktyget som läser in modeller, banor, filmscener och ljud. Finns i Unity under `Tools > Ratchet & Clank 3` |
+| `Assets/Ratchet and Clank 3/Scenes` | The game's levels and menus |
+| `Assets/Ratchet and Clank 3/Prefab` | The player, weapons, enemies, ships and more |
+| `Assets/Cutscene` | Cutscenes, level splines and the models they use |
+| `Assets/Editor/RatchetImporter` | Moby Importer, the tool that imports models, levels, cutscenes and sounds. Found in Unity under `Tools > Ratchet & Clank 3` |
 
-Projektet använder Universal Render Pipeline, Cinemachine, Timeline, Splines och Input System.
+The project uses the Universal Render Pipeline, Cinemachine, Timeline, Splines and the Input System.
 
-## Om rättigheter
+## Legal
 
-Det här är ett ideellt fanprojekt och har ingen koppling till Sony Interactive Entertainment eller Insomniac Games. *Ratchet & Clank* med figurer, namn, musik och grafik tillhör sina rättighetsinnehavare.
+This is a non-profit fan project and is not affiliated with Sony Interactive Entertainment or Insomniac Games. *Ratchet & Clank*, including its characters, names, music and artwork, belongs to its respective owners.
